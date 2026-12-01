@@ -22,12 +22,7 @@ from app.middleware.auth_middleware import (
     require_role,
 )
 from app.models.user import UserRole, is_active
-from app.models.proposal import (
-    DEFAULT_RUBRIC_CRITERIA,
-    RUBRIC_MIN_SCORE,
-    RUBRIC_MAX_SCORE,
-    RUBRIC_MAX_TOTAL_SCORE,
-)
+from app.models.proposal import DEFAULT_RUBRIC_CRITERIA, RUBRIC_MAX_TOTAL_SCORE
 from app.schemas.proposal_schema import (
     ProposalCreateRequest,
     ProposalUpdateRequest,
@@ -72,8 +67,8 @@ async def get_rubric_criteria(current_user: dict = Depends(require_approved_user
     return {
         "criteria": DEFAULT_RUBRIC_CRITERIA,
         "maxTotalScore": int(RUBRIC_MAX_TOTAL_SCORE),
-        "minCriterionScore": int(RUBRIC_MIN_SCORE),
-        "maxCriterionScore": int(RUBRIC_MAX_SCORE),
+        "minCriterionScore": 1,
+        "maxCriterionScore": 10,
     }
 
 

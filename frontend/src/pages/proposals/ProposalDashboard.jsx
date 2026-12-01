@@ -343,7 +343,7 @@ export default function ProposalDashboard() {
                     {prop.reviewSummary?.reviewCount > 0 && (
                       <span className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-full">
                         <Star size={12} className="fill-amber-400 text-amber-400" />
-                        {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 100}
+                        {prop.reviewSummary.totalScore}/50
                       </span>
                     )}
                     <ProposalStatusBadge status={prop.status} />
@@ -567,10 +567,10 @@ export default function ProposalDashboard() {
                         <div>
                           <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300">
                             <Star size={13} className="fill-amber-400 text-amber-400" />
-                            {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 100}
+                            {prop.reviewSummary.totalScore}/50
                           </span>
                           <span className="block text-[11px] text-white/40">
-                            Avg: {prop.reviewSummary.averageScore}/20
+                            Avg: {prop.reviewSummary.averageScore}/10
                           </span>
                         </div>
                       ) : (

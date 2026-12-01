@@ -345,10 +345,10 @@ def _complete_proposal_fields(challenge_id, **overrides):
     return base
 
 
-def _valid_rubric_payload(score=16, *, submit_final=True, recommendation="accept", feedback="Solid technical architecture and strong measurable societal impact."):
+def _valid_rubric_payload(score=8, *, submit_final=True, recommendation="accept", feedback="Solid technical architecture and strong measurable societal impact."):
     return {
         "criteriaScores": [
-            {"key": c["key"], "label": c["label"], "score": score, "maxScore": 20, "comment": "Well done"}
+            {"key": c["key"], "label": c["label"], "score": score, "maxScore": 10, "comment": "Well done"}
             for c in DEFAULT_RUBRIC_CRITERIA
         ],
         "overallFeedback": feedback,
@@ -560,22 +560,22 @@ def test_module4_end_to_end_api_and_security():
         )
 
         # ------------------------------------------------------------------
-        # 2. Authentication & Rubric Criteria (0-20 scale, max 100)
+        # 2. Authentication & Rubric Criteria (1-10 scale, max 50)
         # ------------------------------------------------------------------
         assert client.get("/api/proposals").status_code == 401
         r_rubric = client.get("/api/proposals/rubric-criteria", headers=hdr("student"))
         assert r_rubric.status_code == 200
         rubric = r_rubric.json()
-        assert rubric["maxTotalScore"] == 100
-        assert rubric["minCriterionScore"] == 0
-        assert rubric["maxCriterionScore"] == 20
+        assert rubric["maxTotalScore"] == 50
+        assert rubric["minCriterionScore"] == 1
+        assert rubric["maxCriterionScore"] == 10
         assert len(rubric["criteria"]) == 5
         assert [c["label"] for c in rubric["criteria"]] == [
-            "Innovation & Originality",
-            "Technical Feasibility",
+            "Innovation and Originality",
+            "Feasibility",
+            "Technical Quality",
             "Societal Impact",
-            "Implementation Strategy",
-            "Scalability & Sustainability",
+            "Sustainability and Scalability",
         ]
 
         # ------------------------------------------------------------------
@@ -793,23 +793,23 @@ def test_module4_end_to_end_api_and_security():
         assert client.post(
             f"/api/proposals/{proposal_id}/reviews",
             headers=hdr("teammate"),
-            json=_valid_rubric_payload(score=18, submit_final=True),
+            json=_valid_rubric_payload(score=9, submit_final=True),
         ).status_code == 403
 
-        # H1: Score > 20 rejected (422) and Score < 0 rejected (422)
+        # H1: Score > 10 rejected (422) and Score < 1 rejected (422)
         assert client.post(
             f"/api/proposals/{proposal_id}/reviews",
             headers=hdr("reviewer_uni"),
-            json=_valid_rubric_payload(score=25, submit_final=True),
+            json=_valid_rubric_payload(score=15, submit_final=True),
         ).status_code == 422
         assert client.post(
             f"/api/proposals/{proposal_id}/reviews",
             headers=hdr("reviewer_uni"),
-            json=_valid_rubric_payload(score=-1, submit_final=True),
+            json=_valid_rubric_payload(score=0, submit_final=True),
         ).status_code == 422
 
         # H1: Missing criterion rejected (400)
-        partial_payload = _valid_rubric_payload(score=16, submit_final=True)
+        partial_payload = _valid_rubric_payload(score=8, submit_final=True)
         partial_payload["criteriaScores"] = partial_payload["criteriaScores"][:3]
         assert client.post(
             f"/api/proposals/{proposal_id}/reviews",
@@ -818,7 +818,7 @@ def test_module4_end_to_end_api_and_security():
         ).status_code == 400
 
         # H1: Unknown criterion key rejected (400)
-        bad_key_payload = _valid_rubric_payload(score=16, submit_final=True)
+        bad_key_payload = _valid_rubric_payload(score=8, submit_final=True)
         bad_key_payload["criteriaScores"][0]["key"] = "hacked_criterion"
         assert client.post(
             f"/api/proposals/{proposal_id}/reviews",
@@ -827,7 +827,7 @@ def test_module4_end_to_end_api_and_security():
         ).status_code == 400
 
         # M3: Saving review DRAFT must NOT change proposal status from 'submitted' -> 'under_review'!
-        draft_rev_payload = _valid_rubric_payload(score=14, submit_final=False)
+        draft_rev_payload = _valid_rubric_payload(score=7, submit_final=False)
         # Try tampering maxScore & label (H1): backend MUST ignore them!
         for c in draft_rev_payload["criteriaScores"]:
             c["maxScore"] = 999
@@ -841,8 +841,8 @@ def test_module4_end_to_end_api_and_security():
         assert r_rev_draft.status_code == 200, r_rev_draft.text
         assert r_rev_draft.json()["review"]["status"] == "draft"
         assert r_rev_draft.json()["review"]["maxTotalScore"] == RUBRIC_MAX_TOTAL_SCORE
-        assert r_rev_draft.json()["review"]["totalScore"] == 70.0
-        assert all(c["maxScore"] == 20 for c in r_rev_draft.json()["review"]["criteriaScores"])
+        assert r_rev_draft.json()["review"]["totalScore"] == 35.0
+        assert all(c["maxScore"] == 10 for c in r_rev_draft.json()["review"]["criteriaScores"])
 
         detail_after_draft_rev = client.get(f"/api/proposals/{proposal_id}", headers=hdr("student")).json()
         assert detail_after_draft_rev["status"] == "submitted", "M3: Draft review must NOT change proposal status!"
@@ -869,32 +869,32 @@ def test_module4_end_to_end_api_and_security():
         r_rev_final = client.post(
             f"/api/proposals/{proposal_id}/review",
             headers=hdr("reviewer_uni"),
-            json=_valid_rubric_payload(score=18, submit_final=True),
+            json=_valid_rubric_payload(score=9, submit_final=True),
         )
         assert r_rev_final.status_code == 200, r_rev_final.text
-        assert r_rev_final.json()["review"]["totalScore"] == 90.0
-        assert r_rev_final.json()["review"]["averageScore"] == 18.0
-        assert r_rev_final.json()["review"]["maxTotalScore"] == 100.0
-        assert r_rev_final.json()["reviewSummary"]["totalScore"] == 90.0
+        assert r_rev_final.json()["review"]["totalScore"] == 45.0
+        assert r_rev_final.json()["review"]["averageScore"] == 9.0
+        assert r_rev_final.json()["review"]["maxTotalScore"] == 50.0
+        assert r_rev_final.json()["reviewSummary"]["totalScore"] == 45.0
 
         # Duplicate final review by same reviewer blocked (409 Conflict)
         r_dup_rev = client.post(
             f"/api/proposals/{proposal_id}/reviews",
             headers=hdr("reviewer_uni"),
-            json=_valid_rubric_payload(score=20, submit_final=True),
+            json=_valid_rubric_payload(score=10, submit_final=True),
         )
         assert r_dup_rev.status_code == 409
 
-        # Second independent reviewer (Industry) submits review -> summary averages 90 and 70 = 80.0
+        # Second independent reviewer (Industry) submits review -> summary averages 45 and 35 = 40.0
         r_rev_ind = client.post(
             f"/api/proposals/{proposal_id}/reviews",
             headers=hdr("reviewer_ind"),
-            json=_valid_rubric_payload(score=14, submit_final=True, recommendation="accept"),
+            json=_valid_rubric_payload(score=7, submit_final=True, recommendation="accept"),
         )
         assert r_rev_ind.status_code == 200, r_rev_ind.text
         assert r_rev_ind.json()["reviewSummary"]["reviewCount"] == 2
-        assert r_rev_ind.json()["reviewSummary"]["totalScore"] == 80.0
-        assert r_rev_ind.json()["reviewSummary"]["averageScore"] == 16.0
+        assert r_rev_ind.json()["reviewSummary"]["totalScore"] == 40.0
+        assert r_rev_ind.json()["reviewSummary"]["averageScore"] == 8.0
 
         # Now accepting via PATCH /status succeeds (H3 satisfied)
         r_accept = client.patch(
@@ -965,7 +965,7 @@ def test_module4_end_to_end_api_and_security():
         assert dash_stats["proposalsSubmitted"] == 1
         assert dash_stats["totalMyProposals"] == 3
         assert dash_stats["acceptedProposals"] == 1
-        assert dash_stats["pointsEarned"] == 80.0
+        assert dash_stats["pointsEarned"] == 40.0
 
         # ------------------------------------------------------------------
         # 13. Search, Filter, Date Range, Sort & Pagination

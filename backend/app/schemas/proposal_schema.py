@@ -150,7 +150,7 @@ class CriterionScoreSchema(BaseModel):
     key: str = Field(..., min_length=1, max_length=64)
     label: Optional[str] = Field(default=None, max_length=160)
     score: float = Field(..., ge=RUBRIC_MIN_SCORE, le=RUBRIC_MAX_SCORE)
-    # Accepted for request compatibility only; ALWAYS ignored and replaced by backend rubric maxScore (20).
+    # Accepted for request compatibility only; ALWAYS ignored and replaced by backend rubric maxScore (10).
     maxScore: Optional[float] = Field(default=None)
     comment: Optional[str] = Field(default="", max_length=1000)
 

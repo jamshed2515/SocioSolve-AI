@@ -208,7 +208,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"criteriaScores\": [\n    { \"key\": \"innovation\", \"score\": 16, \"comment\": \"Original approach\" },\n    { \"key\": \"feasibility\", \"score\": 16, \"comment\": \"Realistic pilot\" },\n    { \"key\": \"societal_impact\", \"score\": 18, \"comment\": \"High rural impact\" },\n    { \"key\": \"implementation_strategy\", \"score\": 18, \"comment\": \"Solid roadmap\" },\n    { \"key\": \"scalability\", \"score\": 16, \"comment\": \"Low unit cost\" }\n  ],\n  \"overallFeedback\": \"Initial draft notes while verifying sensor specs.\",\n  \"recommendation\": \"accept\",\n  \"submitFinal\": false\n}"
+              "raw": "{\n  \"criteriaScores\": [\n    { \"key\": \"innovation\", \"score\": 8, \"comment\": \"Original approach\" },\n    { \"key\": \"feasibility\", \"score\": 8, \"comment\": \"Realistic pilot\" },\n    { \"key\": \"technical_quality\", \"score\": 9, \"comment\": \"Solid architecture\" },\n    { \"key\": \"societal_impact\", \"score\": 9, \"comment\": \"High rural impact\" },\n    { \"key\": \"scalability\", \"score\": 8, \"comment\": \"Low unit cost\" }\n  ],\n  \"overallFeedback\": \"Initial draft notes while verifying sensor specs.\",\n  \"recommendation\": \"accept\",\n  \"submitFinal\": false\n}"
             },
             "url": "{{baseUrl}}/api/proposals/{{proposalId}}/reviews"
           }
@@ -223,7 +223,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"criteriaScores\": [\n    { \"key\": \"innovation\", \"score\": 18, \"comment\": \"Strong novelty\" },\n    { \"key\": \"feasibility\", \"score\": 16, \"comment\": \"Practical deployment\" },\n    { \"key\": \"societal_impact\", \"score\": 20, \"comment\": \"Major community impact\" },\n    { \"key\": \"implementation_strategy\", \"score\": 18, \"comment\": \"Robust roadmap\" },\n    { \"key\": \"scalability\", \"score\": 16, \"comment\": \"Sustainable model\" }\n  ],\n  \"overallFeedback\": \"Recommended for pilot incubation and seed grant.\",\n  \"recommendation\": \"accept\",\n  \"submitFinal\": true\n}"
+              "raw": "{\n  \"criteriaScores\": [\n    { \"key\": \"innovation\", \"score\": 9, \"comment\": \"Strong novelty\" },\n    { \"key\": \"feasibility\", \"score\": 8, \"comment\": \"Practical deployment\" },\n    { \"key\": \"technical_quality\", \"score\": 9, \"comment\": \"Robust stack\" },\n    { \"key\": \"societal_impact\", \"score\": 10, \"comment\": \"Major community impact\" },\n    { \"key\": \"scalability\", \"score\": 8, \"comment\": \"Sustainable model\" }\n  ],\n  \"overallFeedback\": \"Recommended for pilot incubation and seed grant.\",\n  \"recommendation\": \"accept\",\n  \"submitFinal\": true\n}"
             },
             "url": "{{baseUrl}}/api/proposals/{{proposalId}}/reviews"
           }

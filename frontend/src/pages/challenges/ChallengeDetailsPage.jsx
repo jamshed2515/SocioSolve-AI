@@ -536,7 +536,7 @@ export default function ChallengeDetailsPage() {
                     <div className="flex items-center gap-3 shrink-0">
                       {prop.reviewSummary?.reviewCount > 0 && (
                         <span className="text-xs font-bold text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-full">
-                          {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 100}
+                          {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 50}
                         </span>
                       )}
                       <span className="text-xs font-semibold text-primary-400">View →</span>

@@ -348,10 +348,10 @@ export default function ProposalDetailsPage() {
                   <div className="flex items-center justify-center gap-1.5 text-2xl font-extrabold text-amber-300">
                     <Star size={20} className="fill-amber-400 text-amber-400" />
                     {summary.totalScore}
-                    <span className="text-sm font-normal text-white/40">/ {summary.maxTotalScore || 100}</span>
+                    <span className="text-sm font-normal text-white/40">/ 50</span>
                   </div>
                   <p className="text-xs text-accent-400 font-medium mt-0.5">
-                    Avg Criterion: {summary.averageScore}/20 ({summary.percentageScore}%)
+                    Avg Criterion: {summary.averageScore}/10 ({summary.percentageScore}%)
                   </p>
                   <p className="text-[11px] text-white/40 mt-0.5">
                     Based on {summary.reviewCount} official review(s)
@@ -744,7 +744,7 @@ export default function ProposalDetailsPage() {
                           Recommendation: {rev.recommendation}
                         </span>
                         <div className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 font-bold text-sm">
-                          {rev.totalScore} / {rev.maxTotalScore || 100} ({rev.percentageScore || ((rev.totalScore / (rev.maxTotalScore || 100)) * 100).toFixed(0)}%)
+                          {rev.totalScore} / {rev.maxTotalScore || 50} ({rev.percentageScore || ((rev.totalScore / (rev.maxTotalScore || 50)) * 100).toFixed(0)}%)
                         </div>
                       </div>
                     </div>
@@ -760,13 +760,13 @@ export default function ProposalDetailsPage() {
                             <div className="flex items-center justify-between gap-2 mb-1">
                               <span className="text-xs font-semibold text-white">{crit.label}</span>
                               <span className="text-xs font-bold text-primary-300">
-                                {crit.score}/{crit.maxScore || 20}
+                                {crit.score}/{crit.maxScore || 10}
                               </span>
                             </div>
                             <div className="w-full h-1.5 rounded-full bg-white/10 overflow-hidden mb-2">
                               <div
                                 className="h-full bg-primary-500 rounded-full"
-                                style={{ width: `${((crit.score || 0) / (crit.maxScore || 20)) * 100}%` }}
+                                style={{ width: `${((crit.score || 0) / (crit.maxScore || 10)) * 100}%` }}
                               />
                             </div>
                           </div>
@@ -810,7 +810,7 @@ export default function ProposalDetailsPage() {
                           </div>
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-amber-300">
-                              Score: {entry.totalScore} / {entry.maxTotalScore || 100} ({entry.percentageScore}%)
+                              Score: {entry.totalScore} / {entry.maxTotalScore || 50} ({entry.percentageScore}%)
                             </span>
                             <span className="badge bg-white/10 text-white/70 uppercase text-[10px]">
                               {entry.recommendation}
@@ -865,7 +865,7 @@ export default function ProposalDetailsPage() {
                         <span className=" uppercase text-[10px] text-white/50">
                           ({item.changedByRole})
                         </span>
-                        {item.scoreSnapshot ? ` · Score at decision: ${item.scoreSnapshot}/${summary.maxTotalScore || 100}` : ""}
+                        {item.scoreSnapshot ? ` · Score at decision: ${item.scoreSnapshot}/50` : ""}
                       </p>
 
                       {item.comment && (
