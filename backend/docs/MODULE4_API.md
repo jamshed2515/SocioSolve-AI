@@ -36,15 +36,15 @@ draft ──(POST /{id}/submit)──► submitted ──(POST /{id}/withdraw)�
 
 ---
 
-## Evaluation Rubric (Backend-Authoritative)
+## Evaluation Rubric (Backend-Authoritative — 100-Point Scale)
 
-Each criterion is scored strictly from **1 to 10** (`maxTotalScore = 50`). Client-submitted `maxScore` and `label` values are ignored by the backend.
+Each criterion is scored strictly from **0 to 20** (`maxTotalScore = 100`). Client-submitted `maxScore` and `label` values are ignored by the backend.
 
-1. `innovation` — **Innovation and Originality** (1–10)
-2. `feasibility` — **Feasibility** (1–10)
-3. `technical_quality` — **Technical Quality** (1–10) *(alias `implementation_strategy` mapped automatically)*
-4. `societal_impact` — **Societal Impact** (1–10)
-5. `scalability` — **Sustainability and Scalability** (1–10)
+1. `innovation` — **Innovation & Originality** (0–20)
+2. `feasibility` — **Technical Feasibility** (0–20)
+3. `societal_impact` — **Societal Impact** (0–20)
+4. `implementation_strategy` — **Implementation Strategy** (0–20) *(alias `technical_quality` mapped automatically)*
+5. `scalability` — **Scalability & Sustainability** (0–20)
 
 ---
 

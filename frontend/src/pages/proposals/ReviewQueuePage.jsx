@@ -26,38 +26,38 @@ import { useAuth } from "../../context/AuthContext";
 const FALLBACK_CRITERIA = [
   {
     key: "innovation",
-    label: "Innovation and Originality",
+    label: "Innovation & Originality",
     description: "Uniqueness of the proposed approach and creative use of technology or methodology.",
-    minScore: 1,
-    maxScore: 10,
+    minScore: 0,
+    maxScore: 20,
   },
   {
     key: "feasibility",
-    label: "Feasibility",
-    description: "Practicality of the implementation plan, timeline realism, and resource requirements.",
-    minScore: 1,
-    maxScore: 10,
-  },
-  {
-    key: "technical_quality",
-    label: "Technical Quality",
-    description: "Engineering soundness, system architecture, security, and prototype readiness.",
-    minScore: 1,
-    maxScore: 10,
+    label: "Technical Feasibility",
+    description: "Practicality of the implementation plan, engineering soundness, and resource requirements.",
+    minScore: 0,
+    maxScore: 20,
   },
   {
     key: "societal_impact",
     label: "Societal Impact",
     description: "Measurable benefit to target communities, civic value, and alignment with the challenge.",
-    minScore: 1,
-    maxScore: 10,
+    minScore: 0,
+    maxScore: 20,
+  },
+  {
+    key: "implementation_strategy",
+    label: "Implementation Strategy",
+    description: "Milestones, deployment roadmap, prototype readiness, and risk management.",
+    minScore: 0,
+    maxScore: 20,
   },
   {
     key: "scalability",
-    label: "Sustainability and Scalability",
+    label: "Scalability & Sustainability",
     description: "Long-term viability, maintainability, financial model, and multi-region scalability.",
-    minScore: 1,
-    maxScore: 10,
+    minScore: 0,
+    maxScore: 20,
   },
 ];
 
@@ -82,7 +82,7 @@ export default function ReviewQueuePage() {
   const [savingReview, setSavingReview] = useState(false);
   const [finalizingDecision, setFinalizingDecision] = useState(false);
 
-  // Fetch backend-authoritative evaluation rubric criteria (1-10 scale)
+  // Fetch backend-authoritative evaluation rubric criteria (0-20 scale, 100 pts total)
   useEffect(() => {
     let active = true;
     proposalService
@@ -108,12 +108,12 @@ export default function ReviewQueuePage() {
         setCriteriaScores(
           rubricCriteria.map((base) => {
             const found = existingMyReview.criteriaScores.find((c) => c.key === base.key);
-            const minS = base.minScore || 1;
-            const maxS = base.maxScore || 10;
-            let s = 8;
+            const minS = base.minScore ?? 0;
+            const maxS = base.maxScore || 20;
+            let s = 16;
             if (found) {
               const raw = Number(found.score);
-              s = found.maxScore && found.maxScore > maxS ? Math.round((raw / found.maxScore) * maxS) : raw;
+              s = found.maxScore && found.maxScore !== maxS ? Math.round((raw / found.maxScore) * maxS) : raw;
             }
             return {
               key: base.key,
@@ -132,9 +132,9 @@ export default function ReviewQueuePage() {
         setCriteriaScores(
           rubricCriteria.map((base) => ({
             ...base,
-            minScore: base.minScore || 1,
-            maxScore: base.maxScore || 10,
-            score: 8,
+            minScore: base.minScore ?? 0,
+            maxScore: base.maxScore || 20,
+            score: 16,
             comment: "",
           }))
         );
@@ -187,13 +187,13 @@ export default function ReviewQueuePage() {
     fetchReviewQueue();
   }, [fetchReviewQueue]);
 
-  // Auto-calculated Total Score & Average Score (1-10 per criterion, max 50)
+  // Auto-calculated Total Score & Average Score (0-20 per criterion, max 100)
   const calculatedMetrics = useMemo(() => {
     if (!criteriaScores.length) {
-      return { totalScore: 0, maxTotal: 50, averageScore: 0, percentage: 0 };
+      return { totalScore: 0, maxTotal: 100, averageScore: 0, percentage: 0 };
     }
     const total = criteriaScores.reduce((acc, c) => acc + Number(c.score || 0), 0);
-    const maxTotal = criteriaScores.reduce((acc, c) => acc + Number(c.maxScore || 10), 0);
+    const maxTotal = criteriaScores.reduce((acc, c) => acc + Number(c.maxScore || 20), 0);
     const avg = Number((total / criteriaScores.length).toFixed(2));
     const pct = Number(((total / maxTotal) * 100).toFixed(1));
     return { totalScore: total, maxTotal, averageScore: avg, percentage: pct };
@@ -532,7 +532,7 @@ export default function ReviewQueuePage() {
                       Grading Rubric
                     </h3>
                     <p className="text-xs text-white/50">
-                      Score 5 criteria from 1 to 10 points (Total maximum score: 50).
+                      Score 5 criteria from 0 to 20 points (Total maximum score: 100).
                     </p>
                   </div>
                   <div className="text-right">
@@ -540,7 +540,7 @@ export default function ReviewQueuePage() {
                       {calculatedMetrics.totalScore} / {calculatedMetrics.maxTotal}
                     </span>
                     <span className="block text-[11px] text-accent-400 font-semibold">
-                      {calculatedMetrics.percentage}% · Avg {calculatedMetrics.averageScore} / 10
+                      {calculatedMetrics.percentage}% · Avg {calculatedMetrics.averageScore} / 20
                     </span>
                   </div>
                 </div>
@@ -565,17 +565,17 @@ export default function ReviewQueuePage() {
                           </div>
                         </div>
                         <span className="px-2.5 py-1 rounded-lg bg-primary-500/20 text-primary-300 font-bold text-xs shrink-0">
-                          {crit.score} / {crit.maxScore || 10}
+                          {crit.score} / {crit.maxScore || 20}
                         </span>
                       </div>
 
-                      {/* Interactive 1-10 Range Slider + Stepper + Preset Benchmarks */}
+                      {/* Interactive 0-20 Range Slider + Stepper + Preset Benchmarks */}
                       <div className="space-y-2">
                         <div className="flex items-center gap-3">
                           <input
                             type="range"
-                            min={crit.minScore || 1}
-                            max={crit.maxScore || 10}
+                            min={crit.minScore ?? 0}
+                            max={crit.maxScore || 20}
                             step="1"
                             value={crit.score}
                             onChange={(e) => handleCriterionScoreChange(crit.key, e.target.value)}
@@ -583,13 +583,13 @@ export default function ReviewQueuePage() {
                           />
                           <input
                             type="number"
-                            min={crit.minScore || 1}
-                            max={crit.maxScore || 10}
+                            min={crit.minScore ?? 0}
+                            max={crit.maxScore || 20}
                             value={crit.score}
                             onChange={(e) =>
                               handleCriterionScoreChange(
                                 crit.key,
-                                Math.max(crit.minScore || 1, Math.min(crit.maxScore || 10, Number(e.target.value) || 1))
+                                Math.max(crit.minScore ?? 0, Math.min(crit.maxScore || 20, Number(e.target.value) || 0))
                               )
                             }
                             className="input w-16 py-1 px-2 text-center text-xs font-bold shrink-0"
@@ -599,11 +599,11 @@ export default function ReviewQueuePage() {
                         {/* Benchmark Presets */}
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
                           {[
-                            { label: "Poor (2)", val: 2 },
-                            { label: "Fair (4)", val: 4 },
-                            { label: "Good (6)", val: 6 },
-                            { label: "Strong (8)", val: 8 },
-                            { label: "Exemplary (10)", val: 10 },
+                            { label: "Fair (8)", val: 8 },
+                            { label: "Adequate (12)", val: 12 },
+                            { label: "Strong (16)", val: 16 },
+                            { label: "Exemplary (18)", val: 18 },
+                            { label: "Max (20)", val: 20 },
                           ].map((b) => (
                             <button
                               key={b.val}
@@ -678,7 +678,7 @@ export default function ReviewQueuePage() {
                         Total Auto-Calculated Score: {calculatedMetrics.totalScore} / {calculatedMetrics.maxTotal}
                       </span>
                       <span className="text-[11px] text-white/60">
-                        Average Score: {calculatedMetrics.averageScore} / 10 ({calculatedMetrics.percentage}%)
+                        Average Score: {calculatedMetrics.averageScore} / 20 ({calculatedMetrics.percentage}%)
                       </span>
                     </div>
                   </div>
@@ -849,10 +849,10 @@ export default function ReviewQueuePage() {
                       <div className="text-right mr-2">
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300">
                           <Star size={13} className="fill-amber-400 text-amber-400" />
-                          {prop.reviewSummary.totalScore}/50
+                          {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 100}
                         </span>
                         <span className="block text-[11px] text-white/40">
-                          Avg {prop.reviewSummary.averageScore}/10
+                          Avg {prop.reviewSummary.averageScore}/20
                         </span>
                       </div>
                     )}

@@ -1609,7 +1609,7 @@ async def upsert_review(
     """
     Save a private review draft OR submit an official final review.
     - Enforces approved reviewer role (M4) and blocks self-review / team-member review.
-    - Strictly validates criteria against backend-defined rubric 1-10 (H1).
+    - Strictly validates criteria against backend-defined rubric 0-20 (H1).
     - Prevents duplicate final reviews by the same reviewer.
     - Draft reviews do NOT transition proposal status (M3).
     - Final reviews automatically transition 'submitted' -> 'under_review' and notify stakeholders (L2).
@@ -1741,7 +1741,7 @@ async def upsert_review(
             title="New Evaluation & Feedback Added",
             message=(
                 f"{current_user.get('name', 'A reviewer')} submitted an evaluation on '{proposal['title']}' "
-                f"(Score: {review_doc['totalScore']}/{review_doc['maxTotalScore']}, Avg: {review_doc['averageScore']}/10)."
+                f"(Score: {review_doc['totalScore']}/{review_doc['maxTotalScore']}, Avg: {review_doc['averageScore']}/{int(RUBRIC_MAX_SCORE)})."
             ),
             event_type="review_completed",
             proposal_id=proposal_id,

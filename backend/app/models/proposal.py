@@ -39,29 +39,22 @@ VALID_STATUS_TRANSITIONS: Dict[ProposalStatus, List[ProposalStatus]] = {
 }
 
 
-# Backend-authoritative evaluation rubric criteria (5 criteria x 1-10 points = 50 points maximum)
-RUBRIC_MIN_SCORE = 1.0
-RUBRIC_MAX_SCORE = 10.0
+# Backend-authoritative evaluation rubric criteria (5 criteria x 0-20 points = 100 points maximum)
+RUBRIC_MIN_SCORE = 0.0
+RUBRIC_MAX_SCORE = 20.0
 
 DEFAULT_RUBRIC_CRITERIA: List[Dict[str, Any]] = [
     {
         "key": "innovation",
-        "label": "Innovation and Originality",
+        "label": "Innovation & Originality",
         "description": "Uniqueness of the proposed approach and creative use of technology or methodology.",
         "minScore": int(RUBRIC_MIN_SCORE),
         "maxScore": int(RUBRIC_MAX_SCORE),
     },
     {
         "key": "feasibility",
-        "label": "Feasibility",
-        "description": "Practicality of the implementation plan, timeline realism, and resource requirements.",
-        "minScore": int(RUBRIC_MIN_SCORE),
-        "maxScore": int(RUBRIC_MAX_SCORE),
-    },
-    {
-        "key": "technical_quality",
-        "label": "Technical Quality",
-        "description": "Engineering soundness, system architecture, security, and prototype readiness.",
+        "label": "Technical Feasibility",
+        "description": "Practicality of the implementation plan, engineering soundness, and resource requirements.",
         "minScore": int(RUBRIC_MIN_SCORE),
         "maxScore": int(RUBRIC_MAX_SCORE),
     },
@@ -73,8 +66,15 @@ DEFAULT_RUBRIC_CRITERIA: List[Dict[str, Any]] = [
         "maxScore": int(RUBRIC_MAX_SCORE),
     },
     {
+        "key": "implementation_strategy",
+        "label": "Implementation Strategy",
+        "description": "Milestones, deployment roadmap, prototype readiness, and risk management.",
+        "minScore": int(RUBRIC_MIN_SCORE),
+        "maxScore": int(RUBRIC_MAX_SCORE),
+    },
+    {
         "key": "scalability",
-        "label": "Sustainability and Scalability",
+        "label": "Scalability & Sustainability",
         "description": "Long-term viability, maintainability, financial model, and multi-region scalability.",
         "minScore": int(RUBRIC_MIN_SCORE),
         "maxScore": int(RUBRIC_MAX_SCORE),
@@ -85,9 +85,9 @@ RUBRIC_CRITERIA_BY_KEY: Dict[str, Dict[str, Any]] = {
     c["key"]: c for c in DEFAULT_RUBRIC_CRITERIA
 }
 
-# Backward-compatible alias for legacy frontend criterion key
+# Backward-compatible alias for legacy criterion key
 RUBRIC_KEY_ALIASES: Dict[str, str] = {
-    "implementation_strategy": "technical_quality",
+    "technical_quality": "implementation_strategy",
 }
 
 RUBRIC_MAX_TOTAL_SCORE: float = float(sum(c["maxScore"] for c in DEFAULT_RUBRIC_CRITERIA))

@@ -189,7 +189,7 @@ export default function MyProposals() {
                       {prop.reviewSummary?.reviewCount > 0 && (
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-full">
                           <Star size={12} className="fill-amber-400 text-amber-400" />
-                          Score: {prop.reviewSummary.totalScore}/50 (Avg {prop.reviewSummary.averageScore}/10)
+                          Score: {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 100} (Avg {prop.reviewSummary.averageScore}/20)
                         </span>
                       )}
                     </div>
