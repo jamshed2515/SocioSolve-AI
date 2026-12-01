@@ -26,6 +26,8 @@ const NAV_ITEMS = {
     { to: "/challenges/new", icon: PlusCircle, label: "Report Problem" },
     { to: "/my-challenges", icon: Layers, label: "My Reported Issues" },
     { to: "/challenges", icon: Compass, label: "Explore Challenges" },
+    { to: "/proposals", icon: FileText, label: "Proposals Hub" },
+    { to: "/proposals/my", icon: FolderKanban, label: "My Proposals" },
   ],
   student: [
     { to: "/dashboard/student", icon: LayoutDashboard, label: "Dashboard" },

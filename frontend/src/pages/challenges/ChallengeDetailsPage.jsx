@@ -25,7 +25,9 @@ import {
 } from "lucide-react";
 import DashboardLayout from "../../components/layouts/DashboardLayout";
 import ChallengeStatusBadge from "../../components/challenges/ChallengeStatusBadge";
+import ProposalStatusBadge from "../../components/proposals/ProposalStatusBadge";
 import challengeService from "../../services/challengeService";
+import proposalService from "../../services/proposalService";
 import { useAuth } from "../../context/AuthContext";
 
 const DIFFICULTY_STYLES = {
@@ -62,6 +64,7 @@ export default function ChallengeDetailsPage() {
   const { user } = useAuth();
 
   const [challenge, setChallenge] = useState(null);
+  const [challengeProposals, setChallengeProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -77,6 +80,14 @@ export default function ChallengeDetailsPage() {
       const data = await challengeService.getChallengeById(id);
       setChallenge(data);
       setNewStatus(data.status);
+      if (user) {
+        try {
+          const propRes = await proposalService.listProposals({ challengeId: data.id, limit: 20 });
+          setChallengeProposals(propRes?.items || []);
+        } catch {
+          setChallengeProposals([]);
+        }
+      }
     } catch (err) {
       console.error("Failed to fetch challenge details:", err);
       const msg = err.response?.data?.detail || "Challenge not found or could not be loaded.";
@@ -85,7 +96,7 @@ export default function ChallengeDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, user]);
 
   useEffect(() => {
     if (id) {
@@ -474,6 +485,66 @@ export default function ChallengeDetailsPage() {
                 </Link>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Submitted Solution Proposals for This Challenge (Module 4 Integration) */}
+        {user && challenge.isPublished && (
+          <div className="glass rounded-2xl border border-white/10 p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-semibold text-white flex items-center gap-2">
+                  <FileText size={17} className="text-primary-400" />
+                  <span>Solution Proposals ({challengeProposals.length})</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Proposed technical solutions submitted for this societal challenge
+                </p>
+              </div>
+              <Link
+                to={`/proposals/new?challengeId=${challenge.id}`}
+                className="btn-ghost text-xs px-3.5 py-2 border border-primary-500/30 text-primary-300 hover:bg-primary-500/10"
+              >
+                + Propose Solution
+              </Link>
+            </div>
+
+            {challengeProposals.length === 0 ? (
+              <div className="text-center py-8 rounded-xl bg-white/[0.02] border border-dashed border-white/10">
+                <p className="text-sm text-slate-300">No solution proposals submitted yet for this challenge.</p>
+                <p className="text-xs text-slate-500 mt-1">Be the first to propose a technical solution!</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {challengeProposals.map((prop) => (
+                  <Link
+                    key={prop.id}
+                    to={`/proposals/${prop.id}`}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-[11px] font-mono text-primary-400">{prop.proposalCode}</span>
+                        <ProposalStatusBadge status={prop.status} />
+                      </div>
+                      <p className="text-sm font-semibold text-white mt-1 truncate">{prop.title}</p>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        By {prop.authorName}
+                        {prop.teamName ? ` · Team: ${prop.teamName}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      {prop.reviewSummary?.reviewCount > 0 && (
+                        <span className="text-xs font-bold text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-full">
+                          {prop.reviewSummary.totalScore}/{prop.reviewSummary.maxTotalScore || 50}
+                        </span>
+                      )}
+                      <span className="text-xs font-semibold text-primary-400">View →</span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
           </div>
         )}
 

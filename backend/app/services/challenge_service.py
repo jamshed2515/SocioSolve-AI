@@ -119,6 +119,18 @@ async def create_challenge(payload: ChallengeCreateRequest, current_user: dict) 
     result = await db.challenges.insert_one(doc)
     doc["_id"] = result.inserted_id
     logger.info("Challenge created: %s (%s) by user %s", doc["title"], doc["challengeCode"], author_id)
+    # Sync live submitted/active proposal count from Module 4 proposals collection
+    try:
+        live_proposals_count = await db.proposals.count_documents(
+            {
+                "challengeId": str(doc["_id"]),
+                "status": {"$nin": ["draft", "withdrawn"]},
+            }
+        )
+        doc["proposalsCount"] = live_proposals_count
+    except Exception as exc:
+        logger.warning("Failed to count proposals for challenge %s: %s", doc.get("_id"), exc)
+
     return challenge_to_response(doc)
 
 
@@ -149,6 +161,18 @@ async def get_challenge_by_id(challenge_id: str, current_user: Optional[dict] = 
         doc["viewsCount"] = doc.get("viewsCount", 0) + 1
     except Exception as exc:
         logger.warning("Failed to increment viewsCount for challenge %s: %s", doc.get("_id"), exc)
+
+    # Sync live submitted/active proposal count from Module 4 proposals collection
+    try:
+        live_proposals_count = await db.proposals.count_documents(
+            {
+                "challengeId": str(doc["_id"]),
+                "status": {"$nin": ["draft", "withdrawn"]},
+            }
+        )
+        doc["proposalsCount"] = live_proposals_count
+    except Exception as exc:
+        logger.warning("Failed to count proposals for challenge %s: %s", doc.get("_id"), exc)
 
     return challenge_to_response(doc)
 

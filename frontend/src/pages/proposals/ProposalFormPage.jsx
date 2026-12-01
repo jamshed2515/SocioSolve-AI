@@ -41,6 +41,22 @@ const INITIAL_FORM = {
   additionalNotes: "",
 };
 
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+function formatApiError(err, fallback) {
+  const detail = err?.response?.data?.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail
+      .map((d) => {
+        const field = Array.isArray(d?.loc) ? d.loc.filter((x) => x !== "body").join(".") : "";
+        return field ? `${field}: ${d?.msg || "Invalid value"}` : d?.msg || "Validation error";
+      })
+      .join(" | ");
+  }
+  return err?.message || fallback;
+}
+
 export default function ProposalFormPage() {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
@@ -55,6 +71,7 @@ export default function ProposalFormPage() {
   const [submitting, setSubmitting] = useState(false);
   const [uploadingFile, setUploadingFile] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [submitError, setSubmitError] = useState("");
 
   // Temporary state for adding a team member or external document link
   const [newMember, setNewMember] = useState({ name: "", email: "", roleInTeam: "Developer / Researcher" });
@@ -144,13 +161,18 @@ export default function ProposalFormPage() {
       toast.error("Please enter the team member's name.");
       return;
     }
+    const cleanEmail = newMember.email.trim();
+    if (cleanEmail && !EMAIL_RE.test(cleanEmail)) {
+      toast.error("Please enter a valid email address for the team member (or leave it blank).");
+      return;
+    }
     setForm((prev) => ({
       ...prev,
       teamMembers: [
         ...prev.teamMembers,
         {
           name: newMember.name.trim(),
-          email: newMember.email.trim(),
+          email: cleanEmail || null,
           roleInTeam: newMember.roleInTeam.trim() || "Member",
         },
       ],
@@ -258,8 +280,11 @@ export default function ProposalFormPage() {
   };
 
   const handleSaveAsDraft = async () => {
+    setSubmitError("");
     if (!validateForm(false)) {
-      toast.error("Please fix the highlighted validation errors before saving draft.");
+      const msg = "Please fix the highlighted validation errors before saving draft.";
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -267,6 +292,7 @@ export default function ProposalFormPage() {
       setSubmitting(true);
       const payload = {
         ...form,
+        teamId: form.teamId || null,
         prototypeUrl: form.prototypeUrl.trim() || null,
         githubUrl: form.githubUrl.trim() || null,
         demoUrl: form.demoUrl.trim() || null,
@@ -283,25 +309,32 @@ export default function ProposalFormPage() {
         navigate(`/proposals/${created.id}`);
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || "Failed to save draft.");
+      const msg = formatApiError(err, "Failed to save draft.");
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
   };
 
   const handleOpenSubmitConfirmation = () => {
+    setSubmitError("");
     if (!validateForm(true)) {
-      toast.error("Please complete all required fields before submitting.");
+      const msg = "Please complete all required fields (check minimum character lengths highlighted in red above).";
+      setSubmitError(msg);
+      toast.error(msg);
       return;
     }
     setShowConfirmModal(true);
   };
 
   const handleConfirmFinalSubmission = async () => {
+    setSubmitError("");
     try {
       setSubmitting(true);
       const payload = {
         ...form,
+        teamId: form.teamId || null,
         prototypeUrl: form.prototypeUrl.trim() || null,
         githubUrl: form.githubUrl.trim() || null,
         demoUrl: form.demoUrl.trim() || null,
@@ -321,7 +354,10 @@ export default function ProposalFormPage() {
         navigate(`/proposals/${created.id}`);
       }
     } catch (err) {
-      toast.error(err.response?.data?.detail || "Failed to submit proposal.");
+      const msg = formatApiError(err, "Failed to submit proposal.");
+      setShowConfirmModal(false);
+      setSubmitError(msg);
+      toast.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -854,6 +890,26 @@ export default function ProposalFormPage() {
               className="input text-sm"
             />
           </div>
+
+          {/* Validation / Submission Error Summary */}
+          {(submitError || Object.values(errors).some(Boolean)) && (
+            <div className="p-4 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200 space-y-1.5">
+              <div className="flex items-center gap-2 font-semibold text-rose-300">
+                <AlertCircle size={15} />
+                <span>Please resolve the following before submitting:</span>
+              </div>
+              {submitError && <p className="text-rose-200">{submitError}</p>}
+              {Object.values(errors).some(Boolean) && (
+                <ul className="list-disc pl-5 space-y-0.5 text-rose-200/90">
+                  {Object.values(errors)
+                    .filter(Boolean)
+                    .map((errMsg, i) => (
+                      <li key={i}>{errMsg}</li>
+                    ))}
+                </ul>
+              )}
+            </div>
+          )}
 
           {/* Bottom Form Actions */}
           <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-white/10">

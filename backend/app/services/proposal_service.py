@@ -94,7 +94,7 @@ REQUIRED_SUBMISSION_FIELDS = [
     ("estimatedTimeline", "Estimated implementation timeline", 5),
 ]
 
-PUBLISHED_CHALLENGE_STATUSES = {"published", "open", "active"}
+PUBLISHED_CHALLENGE_STATUSES = {"published", "open", "active", "in_progress"}
 UNPUBLISHED_CHALLENGE_STATUSES = {"draft", "closed", "archived", "inactive", "unpublished", "rejected"}
 SAFE_FILENAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 
@@ -715,6 +715,27 @@ async def _link_uploaded_documents(
         )
 
 
+async def _sync_challenge_proposal_count(db, challenge_id: Optional[str]) -> None:
+    """Keep db.challenges.proposalsCount synchronized with non-draft/non-withdrawn proposals."""
+    if not challenge_id:
+        return
+    cid = str(challenge_id)
+    try:
+        active_count = await db.proposals.count_documents(
+            {
+                "challengeId": cid,
+                "status": {"$nin": [ProposalStatus.DRAFT.value, ProposalStatus.WITHDRAWN.value]},
+            }
+        )
+        if ObjectId.is_valid(cid):
+            await db.challenges.update_one(
+                {"_id": ObjectId(cid)},
+                {"$set": {"proposalsCount": active_count}},
+            )
+    except Exception as exc:
+        logger.warning("Failed to sync proposalsCount for challenge %s: %s", cid, exc)
+
+
 # ==============================================================================
 # PROPOSAL CRUD & LIFECYCLE
 # ==============================================================================
@@ -799,6 +820,7 @@ async def create_proposal(data: ProposalCreateRequest, current_user: dict) -> di
     await db.proposal_status_history.insert_one(history_entry)
 
     if target_status == ProposalStatus.SUBMITTED:
+        await _sync_challenge_proposal_count(db, challenge["id"])
         stakeholders = _get_proposal_stakeholder_ids(doc)
         await _notify_users(
             db,
@@ -1005,6 +1027,7 @@ async def submit_draft_proposal(proposal_id: str, current_user: dict) -> dict:
         comment="Proposal officially submitted for evaluation.",
     )
     await db.proposal_status_history.insert_one(history_entry)
+    await _sync_challenge_proposal_count(db, proposal.get("challengeId"))
 
     stakeholders = _get_proposal_stakeholder_ids(proposal)
     await _notify_users(
@@ -1079,6 +1102,7 @@ async def withdraw_proposal(proposal_id: str, reason: Optional[str], current_use
         comment=(reason or "").strip() or "Withdrawn by author.",
     )
     await db.proposal_status_history.insert_one(history_entry)
+    await _sync_challenge_proposal_count(db, proposal.get("challengeId"))
 
     updated = await db.proposals.find_one({"_id": ObjectId(proposal_id)})
     return _serialize_doc(updated)

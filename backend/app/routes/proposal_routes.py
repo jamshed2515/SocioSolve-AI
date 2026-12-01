@@ -157,6 +157,9 @@ async def upload_document(
     current_user: dict = Depends(proposer_guard),
 ):
     base_url = str(request.base_url).rstrip("/")
+    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    if forwarded_proto == "https" and base_url.startswith("http://"):
+        base_url = "https://" + base_url[len("http://"):]
     return await proposal_service.upload_proposal_document(
         file,
         docType,
