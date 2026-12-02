@@ -27,6 +27,9 @@ from app.modules.team_collaboration.routers.notification_router import router as
 from app.modules.team_collaboration.socket import sio, sio_app
 from app.routes.admin_routes import router as admin_router
 from app.routes.dashboard_routes import router as dashboard_router
+from app.routes.partnership_routes import router as partnership_router
+from app.routes.organization_routes import router as organization_router
+from app.routes.analytics_routes import router as analytics_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -52,7 +55,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="SocioSolve-AI API",
-    description="Authentication & User Management – Module 1 | Societal Challenges – Module 2 | Team Formation & Collaboration – Module 3 | Solution Proposals & Evaluation – Module 4",
+    description="Authentication & User Management – Module 1 | Societal Challenges – Module 2 | Team Formation & Collaboration – Module 3 | Solution Proposals & Evaluation – Module 4 | Industry Partnerships, Analytics & Admin – Module 6",
     version="2.0.0",
     lifespan=lifespan,
 )
@@ -139,6 +142,21 @@ app.include_router(
 )
 app.include_router(dashboard_router, prefix="/api/dashboard", tags=["Dashboards"])
 app.include_router(admin_router, prefix="/api/admin", tags=["Admin"])
+app.include_router(
+    partnership_router,
+    prefix="/api/partnerships",
+    tags=["Module 6 – Industry Partnerships"],
+)
+app.include_router(
+    organization_router,
+    prefix="/api/organizations",
+    tags=["Module 6 – Organizations Directory"],
+)
+app.include_router(
+    analytics_router,
+    prefix="/api/analytics",
+    tags=["Module 6 – Impact Analytics"],
+)
 
 # ── Mount Socket.IO real-time server at /socket.io ─────────────────────────
 app.mount("/socket.io", sio_app)

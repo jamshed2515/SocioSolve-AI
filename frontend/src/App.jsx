@@ -37,6 +37,12 @@ import ProposalFormPage    from "./pages/proposals/ProposalFormPage";
 import ProposalDetailsPage from "./pages/proposals/ProposalDetailsPage";
 import ReviewQueuePage     from "./pages/proposals/ReviewQueuePage";
 
+// Module 6 – Industry Partnerships, Analytics & Administration
+import PartnershipsHubPage       from "./pages/partnerships/PartnershipsHubPage";
+import OrganizationDirectoryPage from "./pages/partnerships/OrganizationDirectoryPage";
+import AnalyticsDashboardPage    from "./pages/analytics/AnalyticsDashboardPage";
+import AdminGovernancePage       from "./pages/admin/AdminGovernancePage";
+
 // Route guards
 import ProtectedRoute from "./routes/ProtectedRoute";
 import RoleRoute      from "./routes/RoleRoute";
@@ -150,6 +156,28 @@ export default function App() {
             <ProtectedRoute>
               <RoleRoute roles={["student", "citizen", "university", "admin"]}>
                 <ProposalFormPage />
+              </RoleRoute>
+            </ProtectedRoute>
+          } />
+
+          {/* ── Module 6: Industry Partnerships, Analytics & Administration ── */}
+          <Route path="/partnerships" element={
+            <ProtectedRoute><PartnershipsHubPage /></ProtectedRoute>
+          } />
+          <Route path="/organizations" element={
+            <ProtectedRoute><OrganizationDirectoryPage /></ProtectedRoute>
+          } />
+          <Route path="/analytics" element={
+            <ProtectedRoute>
+              <RoleRoute roles={["university", "industry", "admin"]}>
+                <AnalyticsDashboardPage />
+              </RoleRoute>
+            </ProtectedRoute>
+          } />
+          <Route path="/admin/governance" element={
+            <ProtectedRoute>
+              <RoleRoute role="admin">
+                <AdminGovernancePage />
               </RoleRoute>
             </ProtectedRoute>
           } />

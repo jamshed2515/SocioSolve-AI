@@ -1,14 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import DashboardLayout from "../../components/layouts/DashboardLayout";
 import { useAuth } from "../../context/AuthContext";
 import proposalService from "../../services/proposalService";
 import challengeService from "../../services/challengeService";
+import partnershipService from "../../services/partnershipService";
+import CreateOpportunityModal from "../../components/partnerships/CreateOpportunityModal";
 import {
   Briefcase,
   HandshakeIcon,
-  DollarSign,
-  Star,
   ArrowRight,
   UserCheck,
   Clock,
@@ -17,6 +17,9 @@ import {
   Compass,
   Sparkles,
   Users,
+  Plus,
+  BarChart3,
+  Building2,
 } from "lucide-react";
 
 export default function IndustryDashboard() {
@@ -25,77 +28,91 @@ export default function IndustryDashboard() {
 
   const isPending = user?.approvalStatus === "pending";
   const isRejected = user?.approvalStatus === "rejected";
+  const isApproved = user?.approvalStatus === "approved";
 
   const [proposals, setProposals] = useState([]);
   const [challengesCount, setChallengesCount] = useState(0);
+  const [myOffers, setMyOffers] = useState([]);
+  const [incomingApps, setIncomingApps] = useState([]);
+  const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    let active = true;
-
-    const loadIndustryData = async () => {
-      try {
-        setLoading(true);
-        const [queueRes, challRes] = await Promise.allSettled([
-          proposalService.getReviewQueue ? proposalService.getReviewQueue({ limit: 4 }) : Promise.resolve({ items: [] }),
-          challengeService.getChallenges({ limit: 1 }),
-        ]);
-
-        if (!active) return;
-
-        if (queueRes.status === "fulfilled" && queueRes.value) {
-          const list = queueRes.value.items || queueRes.value.proposals || [];
-          setProposals(list);
-        }
-
-        if (challRes.status === "fulfilled" && challRes.value) {
-          setChallengesCount(challRes.value.pagination?.total ?? 10);
-        }
-      } catch {
-        // fallback
-      } finally {
-        if (active) setLoading(false);
+  const loadIndustryData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const jobs = [
+        proposalService.getReviewQueue ? proposalService.getReviewQueue({ limit: 4 }) : Promise.resolve({ items: [] }),
+        challengeService.getChallenges({ limit: 1 }),
+      ];
+      if (isApproved) {
+        jobs.push(partnershipService.getMyOpportunities());
+        jobs.push(partnershipService.getMyIncomingApplications());
       }
-    };
 
+      const [queueRes, challRes, offersRes, appsRes] = await Promise.allSettled(jobs);
+
+      if (queueRes.status === "fulfilled" && queueRes.value) {
+        const list = queueRes.value.items || queueRes.value.proposals || [];
+        setProposals(list);
+      }
+
+      if (challRes.status === "fulfilled" && challRes.value) {
+        setChallengesCount(challRes.value.pagination?.total ?? 0);
+      }
+
+      if (offersRes?.status === "fulfilled" && offersRes.value?.data) {
+        setMyOffers(offersRes.value.data.opportunities || []);
+      }
+
+      if (appsRes?.status === "fulfilled" && appsRes.value?.data) {
+        setIncomingApps(appsRes.value.data.applications || []);
+      }
+    } catch {
+      // ignore fallback
+    } finally {
+      setLoading(false);
+    }
+  }, [isApproved]);
+
+  useEffect(() => {
     loadIndustryData();
-    return () => {
-      active = false;
-    };
-  }, []);
+  }, [loadIndustryData]);
+
+  const totalAcceptedTeams = myOffers.reduce((sum, o) => sum + (o.acceptedTeamsCount || 0), 0);
+  const pendingAppsCount = incomingApps.filter((a) => a.status === "Pending").length;
 
   const stats = [
     {
-      label: "Proposals for Sponsorship",
-      value: loading ? "..." : String(proposals.length > 0 ? proposals.length : 8),
-      icon: UserCheck,
+      label: "My Resource Offers",
+      value: loading ? "..." : String(myOffers.length),
+      icon: Briefcase,
       color: "text-emerald-400",
       bg: "bg-emerald-500/10",
-      target: "/proposals/review-queue",
+      target: "/partnerships",
+    },
+    {
+      label: "Pending Team Applications",
+      value: loading ? "..." : String(pendingAppsCount),
+      icon: HandshakeIcon,
+      color: "text-amber-400",
+      bg: "bg-amber-500/10",
+      target: "/partnerships",
+    },
+    {
+      label: "Accepted Teams & Sponsorships",
+      value: loading ? "..." : String(totalAcceptedTeams),
+      icon: UserCheck,
+      color: "text-cyan-400",
+      bg: "bg-cyan-500/10",
+      target: "/partnerships",
     },
     {
       label: "Active Civic Challenges",
-      value: loading ? "..." : String(challengesCount > 0 ? challengesCount : 12),
+      value: loading ? "..." : String(challengesCount),
       icon: Compass,
-      color: "text-cyan-400",
-      bg: "bg-cyan-500/10",
+      color: "text-primary-400",
+      bg: "bg-primary-500/10",
       target: "/challenges",
-    },
-    {
-      label: "Partner Innovation Projects",
-      value: "4",
-      icon: HandshakeIcon,
-      color: "text-green-400",
-      bg: "bg-green-500/10",
-      target: "/teams",
-    },
-    {
-      label: "Partner Rating",
-      value: "4.9★",
-      icon: Star,
-      color: "text-amber-400",
-      bg: "bg-amber-500/10",
-      target: "/profile",
     },
   ];
 
@@ -157,13 +174,22 @@ export default function IndustryDashboard() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            <Link to="/challenges" className="btn-ghost text-sm flex items-center gap-1.5 px-4 py-2.5">
-              <Compass size={16} /> Explore Challenges
+            {isApproved && (
+              <button
+                type="button"
+                onClick={() => setModalOpen(true)}
+                className="btn-primary text-sm bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/20 flex items-center gap-1.5 px-4 py-2.5"
+              >
+                <Plus size={16} /> Publish Offer
+              </button>
+            )}
+            <Link to="/partnerships" className="btn-ghost text-sm flex items-center gap-1.5 px-4 py-2.5">
+              <HandshakeIcon size={16} /> Partnerships Hub
             </Link>
             <Link
               to="/proposals/review-queue"
               id="industry-review-queue-btn"
-              className="btn-primary text-sm bg-emerald-500 hover:bg-emerald-600 shadow-emerald-500/20 flex items-center gap-1.5 px-5 py-2.5"
+              className="btn-ghost text-sm flex items-center gap-1.5 px-4 py-2.5"
             >
               <ClipboardCheck size={16} /> Review Solutions
             </Link>
@@ -336,15 +362,28 @@ export default function IndustryDashboard() {
               </Link>
 
               <Link
-                to="/challenges"
+                to="/analytics"
                 className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 hover:text-white transition group"
               >
                 <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-                  <Compass size={18} className="text-cyan-400 group-hover:scale-110 transition" />
+                  <BarChart3 size={18} className="text-cyan-400 group-hover:scale-110 transition" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-white">Browse Societal Challenges</p>
-                  <p className="text-[11px] text-white/50">Align problems with ESG goals</p>
+                  <p className="text-xs font-bold text-white">District &amp; Sector Analytics</p>
+                  <p className="text-[11px] text-white/50">Track ESG &amp; societal impact KPIs</p>
+                </div>
+              </Link>
+
+              <Link
+                to="/organizations"
+                className="flex items-center gap-3 p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 text-white/80 hover:text-white transition group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
+                  <Building2 size={18} className="text-amber-400 group-hover:scale-110 transition" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-white">Organization Directory</p>
+                  <p className="text-[11px] text-white/50">Manage your corporate profile &amp; labs</p>
                 </div>
               </Link>
             </div>
@@ -353,28 +392,37 @@ export default function IndustryDashboard() {
           {/* CSR / Impact Summary */}
           <div className="glass p-6 bg-gradient-to-b from-dark-800 to-dark-800/80">
             <h4 className="text-xs font-bold text-white/70 uppercase tracking-wider mb-3">
-              Corporate ESG Impact
+              Partnership Summary
             </h4>
             <div className="space-y-2.5 text-xs text-white/70">
               <div className="flex items-center justify-between">
-                <span>Domain Focus</span>
-                <span className="text-white font-semibold">Environment & Water</span>
+                <span>Published Offers</span>
+                <span className="text-white font-semibold">{myOffers.length} Offers</span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Active Grants</span>
-                <span className="text-white font-semibold">3 Projects</span>
+                <span>Accepted Student Teams</span>
+                <span className="text-white font-semibold">{totalAcceptedTeams} Teams</span>
               </div>
               <div className="flex items-center justify-between">
-                <span>Community Beneficiaries</span>
-                <span className="text-emerald-400 font-semibold">~14,000 People</span>
+                <span>Pending Applications</span>
+                <span className="text-emerald-400 font-semibold">{pendingAppsCount} Pending</span>
               </div>
-              <p className="text-[11px] text-white/40 pt-2 border-t border-white/5">
-                Track verified milestone reports from student teams directly in proposal details.
-              </p>
+              <Link
+                to="/partnerships"
+                className="block text-center text-xs text-emerald-400 hover:underline pt-2 border-t border-white/5"
+              >
+                Manage Offers &amp; Team Applications →
+              </Link>
             </div>
           </div>
         </div>
       </div>
+
+      <CreateOpportunityModal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onCreated={() => loadIndustryData()}
+      />
     </DashboardLayout>
   );
 }

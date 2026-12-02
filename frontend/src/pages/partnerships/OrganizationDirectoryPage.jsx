@@ -1,0 +1,413 @@
+import { useState, useEffect, useCallback } from "react";
+import DashboardLayout from "../../components/layouts/DashboardLayout";
+import { useAuth } from "../../context/AuthContext";
+import organizationService from "../../services/organizationService";
+import toast from "react-hot-toast";
+import {
+  Building2,
+  Search,
+  MapPin,
+  Globe,
+  CheckCircle2,
+  ShieldCheck,
+  Briefcase,
+  Edit3,
+  X,
+  Plus,
+} from "lucide-react";
+
+const ORG_TYPES = [
+  { value: "", label: "All Organization Types" },
+  { value: "HEI", label: "Higher Education Institution (HEI)" },
+  { value: "INDUSTRY", label: "Industry Partner" },
+  { value: "STARTUP", label: "Startup" },
+  { value: "MSME", label: "MSME" },
+  { value: "CSR", label: "CSR Organization" },
+  { value: "GOV_DEPT", label: "Government Department" },
+  { value: "NGO", label: "NGO / Community Org" },
+];
+
+export default function OrganizationDirectoryPage() {
+  const { user } = useAuth();
+  const canManageOrg = ["university", "industry", "admin"].includes(user?.role);
+  const isAdmin = user?.role === "admin";
+
+  const [organizations, setOrganizations] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
+  const [orgType, setOrgType] = useState("");
+  const [district, setDistrict] = useState("");
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [orgForm, setOrgForm] = useState({
+    name: "",
+    orgType: user?.role === "university" ? "HEI" : "INDUSTRY",
+    district: "Ranchi",
+    address: "",
+    website: "",
+    description: "",
+    domainsText: "",
+    capabilitiesText: "",
+    contactEmail: user?.email || "",
+  });
+
+  const loadOrganizations = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = {};
+      if (orgType) params.orgType = orgType;
+      if (district.trim()) params.district = district.trim();
+      if (verifiedOnly) params.verifiedOnly = true;
+      if (search.trim()) params.search = search.trim();
+      const res = await organizationService.listOrganizations(params);
+      setOrganizations(res.organizations || []);
+    } catch {
+      toast.error("Failed to load organizations directory.");
+    } finally {
+      setLoading(false);
+    }
+  }, [orgType, district, verifiedOnly, search]);
+
+  useEffect(() => {
+    loadOrganizations();
+  }, [loadOrganizations]);
+
+  const handleOpenProfileModal = async () => {
+    try {
+      const existing = await organizationService.getMyOrganization().catch(() => null);
+      if (existing) {
+        setOrgForm({
+          name: existing.name || "",
+          orgType: existing.orgType || "INDUSTRY",
+          district: existing.district || "Ranchi",
+          address: existing.address || "",
+          website: existing.website || "",
+          description: existing.description || "",
+          domainsText: (existing.domains || []).join(", "),
+          capabilitiesText: (existing.capabilities || []).join(", "),
+          contactEmail: existing.contactEmail || user?.email || "",
+        });
+      }
+    } catch {
+      // ignore
+    }
+    setModalOpen(true);
+  };
+
+  const handleSaveOrg = async (e) => {
+    e.preventDefault();
+    if (orgForm.name.trim().length < 2) {
+      return toast.error("Organization name is required.");
+    }
+    setSaving(true);
+    try {
+      const payload = {
+        name: orgForm.name.trim(),
+        orgType: orgForm.orgType,
+        district: orgForm.district.trim() || "Ranchi",
+        address: orgForm.address.trim() || null,
+        website: orgForm.website.trim() || null,
+        description: orgForm.description.trim() || null,
+        domains: orgForm.domainsText.split(",").map((s) => s.trim()).filter(Boolean),
+        capabilities: orgForm.capabilitiesText.split(",").map((s) => s.trim()).filter(Boolean),
+        contactEmail: orgForm.contactEmail.trim() || null,
+      };
+      if (isAdmin && !orgForm.name) {
+        await organizationService.createOrganizationAdmin(payload);
+      } else {
+        await organizationService.upsertMyOrganization(payload);
+      }
+      toast.success("Organization profile saved!");
+      setModalOpen(false);
+      loadOrganizations();
+    } catch (err) {
+      toast.error(err?.response?.data?.detail || "Could not save organization profile.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <DashboardLayout title="Organization Directory">
+      {/* Header Banner */}
+      <div className="glass p-6 mb-6 bg-gradient-to-r from-cyan-500/15 via-primary-500/10 to-emerald-500/10 border-cyan-500/25">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+              <Building2 size={24} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-white">Participating Universities & Industry Directory</h2>
+              <p className="text-xs text-white/60 mt-0.5">
+                Discover verified HEIs, R&amp;D centres, startups, MSMEs, CSR bodies, and institutional partners across Jharkhand.
+              </p>
+            </div>
+          </div>
+
+          {canManageOrg && (
+            <button
+              type="button"
+              onClick={handleOpenProfileModal}
+              className="btn-primary text-sm shrink-0"
+            >
+              {isAdmin ? <Plus size={16} /> : <Edit3 size={16} />}
+              {isAdmin ? "Register Organization" : "Update My Organization"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Filters */}
+      <div className="glass p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+        <div className="relative">
+          <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/40" />
+          <input
+            type="text"
+            className="input pl-9 py-2 text-sm"
+            placeholder="Search organizations..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+
+        <select
+          className="input py-2 text-sm"
+          value={orgType}
+          onChange={(e) => setOrgType(e.target.value)}
+        >
+          {ORG_TYPES.map((t) => (
+            <option key={t.value} value={t.value}>{t.label}</option>
+          ))}
+        </select>
+
+        <input
+          type="text"
+          className="input py-2 text-sm"
+          placeholder="Filter by district (e.g. Ranchi)"
+          value={district}
+          onChange={(e) => setDistrict(e.target.value)}
+        />
+
+        <label className="flex items-center gap-2 text-xs text-white/80 cursor-pointer px-2">
+          <input
+            type="checkbox"
+            checked={verifiedOnly}
+            onChange={(e) => setVerifiedOnly(e.target.checked)}
+            className="rounded border-white/20 bg-dark-700 text-primary-500"
+          />
+          <ShieldCheck size={15} className="text-emerald-400" />
+          Verified Partners Only
+        </label>
+      </div>
+
+      {/* Directory Grid */}
+      {loading ? (
+        <div className="glass p-12 text-center text-white/50 text-sm">Loading organizations...</div>
+      ) : organizations.length === 0 ? (
+        <div className="glass p-12 text-center text-white/40 text-sm">
+          No organizations found matching your filters.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          {organizations.map((org) => (
+            <div
+              key={org.id}
+              className="glass p-5 flex flex-col justify-between border border-white/10 hover:border-cyan-500/30 transition"
+            >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="badge bg-cyan-500/20 text-cyan-300 text-[11px]">
+                    {org.orgType}
+                  </span>
+                  {org.isVerified ? (
+                    <span className="badge bg-emerald-500/20 text-emerald-300 text-[11px] gap-1">
+                      <CheckCircle2 size={12} /> Verified
+                    </span>
+                  ) : (
+                    <span className="badge bg-amber-500/20 text-amber-300 text-[11px]">
+                      Pending Verification
+                    </span>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-base font-bold text-white">{org.name}</h3>
+                  <p className="text-xs text-white/50 flex items-center gap-1.5 mt-1">
+                    <MapPin size={12} className="text-cyan-400" /> {org.district}
+                    {org.address ? ` · ${org.address}` : ""}
+                  </p>
+                </div>
+
+                {org.description && (
+                  <p className="text-xs text-white/65 line-clamp-3 leading-relaxed">
+                    {org.description}
+                  </p>
+                )}
+
+                {org.domains?.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Focus Domains</p>
+                    <div className="flex flex-wrap gap-1">
+                      {org.domains.map((d, i) => (
+                        <span key={i} className="px-2 py-0.5 rounded-full bg-primary-500/15 text-primary-300 text-[11px]">
+                          {d}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {org.capabilities?.length > 0 && (
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Capabilities & Labs</p>
+                    <div className="flex flex-wrap gap-1">
+                      {org.capabilities.map((c, i) => (
+                        <span key={i} className="px-2 py-0.5 rounded-md bg-white/5 text-white/75 text-[11px]">
+                          {c}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between text-xs">
+                <span className="text-white/50 flex items-center gap-1.5">
+                  <Briefcase size={13} className="text-emerald-400" />
+                  <strong className="text-white">{org.activeOffersCount || 0}</strong> active offers
+                </span>
+                {org.website && (
+                  <a
+                    href={org.website.startsWith("http") ? org.website : `https://${org.website}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1"
+                  >
+                    <Globe size={13} /> Website
+                  </a>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Upsert Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
+          <div className="w-full max-w-lg glass bg-dark-800 p-6 sm:p-8 relative my-8 border-cyan-500/30">
+            <button
+              onClick={() => setModalOpen(false)}
+              className="absolute top-5 right-5 text-white/50 hover:text-white"
+            >
+              <X size={20} />
+            </button>
+            <h3 className="text-lg font-bold text-white mb-4">Organization Directory Profile</h3>
+            <form onSubmit={handleSaveOrg} className="space-y-3.5">
+              <div>
+                <label className="label">Organization Name *</label>
+                <input
+                  type="text"
+                  className="input"
+                  value={orgForm.name}
+                  onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Type</label>
+                  <select
+                    className="input"
+                    value={orgForm.orgType}
+                    onChange={(e) => setOrgForm({ ...orgForm, orgType: e.target.value })}
+                  >
+                    {ORG_TYPES.filter((t) => t.value).map((t) => (
+                      <option key={t.value} value={t.value}>{t.label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="label">District *</label>
+                  <input
+                    type="text"
+                    className="input"
+                    value={orgForm.district}
+                    onChange={(e) => setOrgForm({ ...orgForm, district: e.target.value })}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="label">Website</label>
+                  <input
+                    type="text"
+                    className="input"
+                    placeholder="https://..."
+                    value={orgForm.website}
+                    onChange={(e) => setOrgForm({ ...orgForm, website: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="label">Contact Email</label>
+                  <input
+                    type="email"
+                    className="input"
+                    value={orgForm.contactEmail}
+                    onChange={(e) => setOrgForm({ ...orgForm, contactEmail: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="label">Focus Domains (comma-separated)</label>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Clean Water, IoT, Rural Healthcare"
+                  value={orgForm.domainsText}
+                  onChange={(e) => setOrgForm({ ...orgForm, domainsText: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="label">Capabilities / Lab Facilities (comma-separated)</label>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Sensor Lab, Seed Grants, Cloud Credits"
+                  value={orgForm.capabilitiesText}
+                  onChange={(e) => setOrgForm({ ...orgForm, capabilitiesText: e.target.value })}
+                />
+              </div>
+
+              <div>
+                <label className="label">Description</label>
+                <textarea
+                  rows={3}
+                  className="input resize-none"
+                  value={orgForm.description}
+                  onChange={(e) => setOrgForm({ ...orgForm, description: e.target.value })}
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-3 border-t border-white/10">
+                <button type="button" onClick={() => setModalOpen(false)} className="btn-ghost text-sm">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className="btn-primary text-sm">
+                  {saving ? "Saving..." : "Save Profile"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </DashboardLayout>
+  );
+}

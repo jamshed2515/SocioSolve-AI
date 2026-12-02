@@ -4,10 +4,11 @@ Minimal Module 1 RBAC endpoints: approve university/industry accounts and
 activate/deactivate users. Analytics dashboards belong to Module 6.
 """
 from datetime import datetime, timezone
+from typing import Optional
 
 from bson import ObjectId
 from bson.errors import InvalidId
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from firebase_admin import auth as fb_auth
 
@@ -17,6 +18,8 @@ from app.middleware.auth_middleware import require_role
 from app.models.user import UserRole, ApprovalStatus, APPROVAL_REQUIRED_ROLES
 from app.schemas.auth_schema import ApprovalRequest
 from app.schemas.profile_schema import UserProfileResponse, user_to_profile
+from app.schemas.admin_governance_schema import AdminUserListResponse, ModeratePartnershipRequest
+from app.services import admin_service
 
 router = APIRouter()
 admin_only = require_role(UserRole.ADMIN)
@@ -66,3 +69,34 @@ async def set_active(user_id: str, active: bool, admin: dict = Depends(admin_onl
     if not active and user.get("firebase_uid") and has_admin_credentials():
         await run_in_threadpool(fb_auth.revoke_refresh_tokens, user["firebase_uid"])
     return user_to_profile(await _get_user(user_id))
+
+
+# ── Module 6 Governance Endpoints ─────────────────────────────────────────────
+
+@router.get("/users", response_model=AdminUserListResponse, summary="List and filter all users (Admin)")
+async def list_all_users(
+    role: Optional[str] = Query(None),
+    approvalStatus: Optional[str] = Query(None),
+    isActive: Optional[bool] = Query(None),
+    search: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    _: dict = Depends(admin_only),
+):
+    return await admin_service.list_all_users(
+        role=role,
+        approval_status=approvalStatus,
+        is_active_filter=isActive,
+        search=search,
+        page=page,
+        limit=limit,
+    )
+
+
+@router.patch("/partnerships/{opportunity_id}/moderate", summary="Suspend, restore, or close an industry partnership offer (Admin)")
+async def moderate_partnership(
+    opportunity_id: str,
+    body: ModeratePartnershipRequest,
+    admin: dict = Depends(admin_only),
+):
+    return await admin_service.moderate_partnership(opportunity_id, body, admin)

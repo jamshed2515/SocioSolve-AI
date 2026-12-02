@@ -128,6 +128,28 @@ async def create_indexes():
         [("status", 1), ("createdAt", -1)]
     )
 
+    # Module 6 – Industry Partnerships, Organizations & Impact Analytics indexes
+    await db.partnerships.create_index("industryUserId")
+    await db.partnerships.create_index("status")
+    await db.partnerships.create_index("type")
+    await db.partnerships.create_index("targetCategories")
+    await db.partnerships.create_index("createdAt")
+    await db.partnership_applications.create_index("partnershipId")
+    await db.partnership_applications.create_index("applicantUserId")
+    await db.partnership_applications.create_index("status")
+    await db.partnership_applications.create_index(
+        [("partnershipId", 1), ("teamId", 1)],
+        unique=True,
+        partialFilterExpression={"teamId": {"$type": "objectId"}},
+    )
+    await db.organizations.create_index("orgType")
+    await db.organizations.create_index("district")
+    await db.organizations.create_index("isVerified")
+    await db.organizations.create_index("ownerUserId")
+    await db.impact_records.create_index("recordType")
+    await db.impact_records.create_index("district")
+    await db.impact_records.create_index("category")
+
     logger.info("✅ Database indexes created.")
 
 

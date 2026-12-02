@@ -3,18 +3,20 @@ import { Link } from "react-router-dom";
 import DashboardLayout from "../../components/layouts/DashboardLayout";
 import authService, { firebaseErrorMessage } from "../../services/authService";
 import challengeService from "../../services/challengeService";
+import analyticsService from "../../services/analyticsService";
 import toast from "react-hot-toast";
 import {
   Shield, Users, AlertTriangle, CheckCircle2,
-  Check, X, RefreshCw, Building2, FileText, ArrowRight,
+  Check, X, RefreshCw, Building2, FileText, ArrowRight, BarChart3,
 } from "lucide-react";
 
-const ROLE_DISTRIBUTION = [
-  { role: "Citizens",  count: 540, pct: 42, color: "bg-blue-500" },
-  { role: "Students",  count: 410, pct: 32, color: "bg-violet-500" },
-  { role: "University",count: 180, pct: 14, color: "bg-amber-500" },
-  { role: "Industry",  count: 154, pct: 12, color: "bg-emerald-500" },
-];
+const ROLE_COLORS = {
+  citizen: "bg-blue-500",
+  student: "bg-violet-500",
+  university: "bg-amber-500",
+  industry: "bg-emerald-500",
+  admin: "bg-rose-500",
+};
 
 export default function AdminDashboard() {
   const [pendingUsers, setPendingUsers] = useState([]);
@@ -24,6 +26,8 @@ export default function AdminDashboard() {
 
   const [pendingChallenges, setPendingChallenges] = useState([]);
   const [loadingChallenges, setLoadingChallenges] = useState(true);
+
+  const [analytics, setAnalytics] = useState(null);
 
   const fetchPending = useCallback(async () => {
     setLoadingPending(true);
@@ -50,14 +54,25 @@ export default function AdminDashboard() {
     }
   }, []);
 
+  const fetchAnalytics = useCallback(async () => {
+    try {
+      const data = await analyticsService.getOverview();
+      setAnalytics(data);
+    } catch {
+      // keep silent fallback
+    }
+  }, []);
+
   const handleRefreshAll = () => {
     fetchPending();
     fetchPendingChallenges();
+    fetchAnalytics();
   };
 
   useEffect(() => {
     fetchPendingChallenges();
-  }, [fetchPendingChallenges]);
+    fetchAnalytics();
+  }, [fetchPendingChallenges, fetchAnalytics]);
 
   useEffect(() => {
     const cancelled = { current: false };
@@ -97,34 +112,45 @@ export default function AdminDashboard() {
     }
   };
 
+  const kpis = analytics?.kpis || {};
+  const roleDistribution = analytics?.usersByRole || [];
+
   const stats = [
-    { label: "Total Users",       value: "1,284",                   icon: Users,         color: "text-primary-400", bg: "bg-primary-500/10" },
-    { label: "Pending Orgs",      value: String(pendingUsers.length), icon: AlertTriangle, color: "text-amber-400",   bg: "bg-amber-500/10" },
-    { label: "Submitted Challenges", value: String(pendingChallenges.length), icon: FileText, color: "text-blue-400", bg: "bg-blue-500/10" },
-    { label: "Verified Accounts", value: "1,061",                   icon: CheckCircle2,  color: "text-green-400",   bg: "bg-green-500/10" },
+    { label: "Total Users",          value: String(kpis.totalUsers ?? 0),           icon: Users,         color: "text-primary-400", bg: "bg-primary-500/10" },
+    { label: "Pending Orgs",         value: String(pendingUsers.length),            icon: AlertTriangle, color: "text-amber-400",   bg: "bg-amber-500/10" },
+    { label: "Submitted Challenges", value: String(pendingChallenges.length),       icon: FileText,      color: "text-blue-400",    bg: "bg-blue-500/10" },
+    { label: "Active Partnerships",  value: String(kpis.activePartnerships ?? 0),   icon: CheckCircle2,  color: "text-green-400",   bg: "bg-green-500/10" },
   ];
 
   return (
     <DashboardLayout title="Admin Dashboard">
       {/* Welcome banner */}
       <div className="glass p-6 mb-6 bg-gradient-to-r from-rose-500/10 to-pink-500/10 border-rose-500/20">
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <div className="w-12 h-12 rounded-xl bg-rose-500/20 flex items-center justify-center">
             <Shield className="text-rose-400" size={24} />
           </div>
           <div>
             <h2 className="text-lg font-semibold text-white">Admin Control Panel 🛡️</h2>
-            <p className="text-white/50 text-sm">Monitor the platform, approve organizations & manage users.</p>
+            <p className="text-white/50 text-sm">Monitor the platform, approve organizations, moderate offers &amp; export impact analytics.</p>
           </div>
-          <button
-            id="admin-refresh-btn"
-            type="button"
-            onClick={handleRefreshAll}
-            disabled={loadingPending || loadingChallenges}
-            className="ml-auto btn-primary text-sm"
-          >
-            <RefreshCw size={16} className={loadingPending || loadingChallenges ? "animate-spin" : ""} /> Refresh
-          </button>
+          <div className="ml-auto flex flex-wrap items-center gap-2.5">
+            <Link to="/analytics" className="btn-ghost text-xs px-3.5 py-2.5">
+              <BarChart3 size={15} /> Impact Analytics
+            </Link>
+            <Link to="/admin/governance" className="btn-ghost text-xs px-3.5 py-2.5">
+              <Shield size={15} /> Full Governance
+            </Link>
+            <button
+              id="admin-refresh-btn"
+              type="button"
+              onClick={handleRefreshAll}
+              disabled={loadingPending || loadingChallenges}
+              className="btn-primary text-sm"
+            >
+              <RefreshCw size={16} className={loadingPending || loadingChallenges ? "animate-spin" : ""} /> Refresh
+            </button>
+          </div>
         </div>
       </div>
 
@@ -144,20 +170,29 @@ export default function AdminDashboard() {
       <div className="grid lg:grid-cols-2 gap-6">
         {/* Role distribution */}
         <div className="glass p-6">
-          <h3 className="text-base font-semibold text-white mb-4">User Distribution by Role</h3>
-          <div className="space-y-4">
-            {ROLE_DISTRIBUTION.map((r) => (
-              <div key={r.role}>
-                <div className="flex justify-between text-sm mb-1.5">
-                  <span className="text-white/70">{r.role}</span>
-                  <span className="text-white font-medium">{r.count} <span className="text-white/40 font-normal">({r.pct}%)</span></span>
-                </div>
-                <div className="h-2 bg-white/10 rounded-full overflow-hidden">
-                  <div className={`h-full ${r.color} rounded-full`} style={{ width: `${r.pct}%` }} />
-                </div>
-              </div>
-            ))}
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-base font-semibold text-white">User Distribution by Role</h3>
+            <Link to="/admin/governance" className="text-xs text-primary-400 hover:underline">
+              Manage All Users →
+            </Link>
           </div>
+          {roleDistribution.length === 0 ? (
+            <p className="text-xs text-white/40 py-8 text-center">No registered users found yet.</p>
+          ) : (
+            <div className="space-y-4">
+              {roleDistribution.map((r) => (
+                <div key={r.label}>
+                  <div className="flex justify-between text-sm mb-1.5">
+                    <span className="text-white/70 capitalize">{r.label}</span>
+                    <span className="text-white font-medium">{r.count} <span className="text-white/40 font-normal">({r.percentage}%)</span></span>
+                  </div>
+                  <div className="h-2 bg-white/10 rounded-full overflow-hidden">
+                    <div className={`h-full ${ROLE_COLORS[r.label] || "bg-primary-500"} rounded-full`} style={{ width: `${Math.max(4, r.percentage)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Live Pending Organization Approvals */}

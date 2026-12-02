@@ -16,6 +16,7 @@ import {
   FileText,
   MapPin,
   Sparkles,
+  HandshakeIcon,
 } from "lucide-react";
 
 export default function StudentDashboard() {
@@ -310,6 +311,19 @@ export default function StudentDashboard() {
                 <div>
                   <p className="text-xs font-bold text-white">My Proposals</p>
                   <p className="text-[11px] text-white/50">Track reviews, rubric scores & feedback</p>
+                </div>
+              </Link>
+
+              <Link
+                to="/partnerships"
+                className="flex items-center gap-3 p-3.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 text-emerald-300 hover:text-white transition group"
+              >
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/20 flex items-center justify-center shrink-0">
+                  <HandshakeIcon size={18} className="text-emerald-400 group-hover:scale-110 transition" />
+                </div>
+                <div>
+                  <p className="text-xs font-bold text-white">Industry Partnerships &amp; Grants</p>
+                  <p className="text-[11px] text-white/50">Apply for mentorship, funding &amp; labs</p>
                 </div>
               </Link>
             </div>

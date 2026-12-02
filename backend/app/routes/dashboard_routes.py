@@ -159,11 +159,17 @@ async def _get_admin_metrics(db: Any) -> Dict[str, Any]:
     users_col = getattr(db, "users", None)
     proposals_col = getattr(db, "proposals", None)
     reviews_col = getattr(db, "proposal_reviews", None)
+    challenges_col = getattr(db, "challenges", None)
+    partnerships_col = getattr(db, "partnerships", None)
+    orgs_col = getattr(db, "organizations", None)
 
     total_users = await _safe_count(users_col, {})
     pending_approvals = await _safe_count(users_col, {"approval_status": ApprovalStatus.PENDING.value})
     total_proposals = await _safe_count(proposals_col, {})
     submitted_reviews = await _safe_count(reviews_col, {"status": ReviewStatus.SUBMITTED.value})
+    total_challenges = await _safe_count(challenges_col, {})
+    active_partnerships = await _safe_count(partnerships_col, {"status": "Active"})
+    verified_organizations = await _safe_count(orgs_col, {"isVerified": True, "isSuspended": {"$ne": True}})
 
     return {
         "stats": {
@@ -171,6 +177,9 @@ async def _get_admin_metrics(db: Any) -> Dict[str, Any]:
             "pendingApprovals": pending_approvals,
             "totalProposals": total_proposals,
             "submittedReviews": submitted_reviews,
+            "totalChallenges": total_challenges,
+            "activePartnerships": active_partnerships,
+            "verifiedOrganizations": verified_organizations,
         }
     }
 

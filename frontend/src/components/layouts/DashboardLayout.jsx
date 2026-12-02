@@ -16,6 +16,10 @@ import {
   Users,
   Compass,
   Layers,
+  HandshakeIcon,
+  Building2,
+  BarChart3,
+  Shield,
 } from "lucide-react";
 import proposalService from "../../services/proposalService";
 import { auth } from "../../config/firebase";
@@ -28,6 +32,7 @@ const NAV_ITEMS = {
     { to: "/challenges", icon: Compass, label: "Explore Challenges" },
     { to: "/proposals", icon: FileText, label: "Proposals Hub" },
     { to: "/proposals/my", icon: FolderKanban, label: "My Proposals" },
+    { to: "/organizations", icon: Building2, label: "Organizations" },
   ],
   student: [
     { to: "/dashboard/student", icon: LayoutDashboard, label: "Dashboard" },
@@ -36,6 +41,8 @@ const NAV_ITEMS = {
     { to: "/proposals/new", icon: PlusCircle, label: "Submit Proposal" },
     { to: "/proposals/my", icon: FolderKanban, label: "My Proposals" },
     { to: "/proposals", icon: FileText, label: "Proposals Hub" },
+    { to: "/partnerships", icon: HandshakeIcon, label: "Industry Grants" },
+    { to: "/organizations", icon: Building2, label: "Organizations" },
   ],
   university: [
     { to: "/dashboard/university", icon: LayoutDashboard, label: "Dashboard" },
@@ -43,16 +50,26 @@ const NAV_ITEMS = {
     { to: "/proposals", icon: FileText, label: "Proposals Hub" },
     { to: "/challenges", icon: Compass, label: "Explore Challenges" },
     { to: "/teams", icon: Users, label: "Student Teams" },
+    { to: "/partnerships", icon: HandshakeIcon, label: "Industry Offers" },
+    { to: "/organizations", icon: Building2, label: "Organizations" },
+    { to: "/analytics", icon: BarChart3, label: "Impact Analytics" },
   ],
   industry: [
     { to: "/dashboard/industry", icon: LayoutDashboard, label: "Dashboard" },
+    { to: "/partnerships", icon: HandshakeIcon, label: "Partnerships Hub" },
     { to: "/proposals/review-queue", icon: ClipboardCheck, label: "Review Queue" },
     { to: "/proposals", icon: FileText, label: "Proposals Hub" },
     { to: "/challenges", icon: Compass, label: "Explore Challenges" },
     { to: "/teams", icon: Users, label: "Team Collaboration" },
+    { to: "/organizations", icon: Building2, label: "Organizations" },
+    { to: "/analytics", icon: BarChart3, label: "Impact Analytics" },
   ],
   admin: [
     { to: "/dashboard/admin", icon: LayoutDashboard, label: "Dashboard" },
+    { to: "/admin/governance", icon: Shield, label: "Governance Console" },
+    { to: "/analytics", icon: BarChart3, label: "Impact Analytics" },
+    { to: "/organizations", icon: Building2, label: "Organizations" },
+    { to: "/partnerships", icon: HandshakeIcon, label: "Partnerships Hub" },
     { to: "/challenges", icon: Compass, label: "Explore Challenges" },
     { to: "/my-challenges", icon: Layers, label: "Manage Challenges" },
     { to: "/challenges/new", icon: PlusCircle, label: "Submit Challenge" },
