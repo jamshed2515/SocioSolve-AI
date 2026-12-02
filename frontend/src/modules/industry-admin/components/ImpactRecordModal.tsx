@@ -1,9 +1,14 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { X, Award, MapPin, Users, FileCheck } from "lucide-react";
 import toast from "react-hot-toast";
-import analyticsService from "../../services/analyticsService";
+import analyticsService from "../services/analyticsService";
+import {
+  getApiErrorMessage,
+  type ImpactRecord,
+  type ImpactRecordType,
+} from "../types";
 
-const RECORD_TYPES = [
+const RECORD_TYPES: { value: ImpactRecordType; label: string }[] = [
   { value: "patent_ip", label: "Patent / IP Filing" },
   { value: "startup_incubated", label: "Student Startup Incubated" },
   { value: "pilot_deployed", label: "Field Pilot Deployed" },
@@ -21,10 +26,20 @@ const CATEGORIES = [
   "Other",
 ];
 
-export default function ImpactRecordModal({ isOpen, onClose, onCreated }) {
+interface ImpactRecordModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onCreated?: (record: ImpactRecord) => void;
+}
+
+export default function ImpactRecordModal({
+  isOpen,
+  onClose,
+  onCreated,
+}: ImpactRecordModalProps) {
   const [loading, setLoading] = useState(false);
   const [title, setTitle] = useState("");
-  const [recordType, setRecordType] = useState("pilot_deployed");
+  const [recordType, setRecordType] = useState<ImpactRecordType>("pilot_deployed");
   const [district, setDistrict] = useState("Ranchi");
   const [category, setCategory] = useState("Environment & Water");
   const [beneficiariesCount, setBeneficiariesCount] = useState("250");
@@ -34,23 +49,51 @@ export default function ImpactRecordModal({ isOpen, onClose, onCreated }) {
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim().length < 3) {
-      return toast.error("Title must be at least 3 characters.");
+    const cleanTitle = title.trim();
+    const cleanDistrict = district.trim();
+    const cleanFilingCode = filingCode.trim();
+    const cleanOrgName = organizationName.trim();
+    const cleanNotes = notes.trim();
+    const parsedBeneficiaries = beneficiariesCount.trim() === "" ? 0 : Number(beneficiariesCount);
+
+    if (cleanTitle.length < 3 || cleanTitle.length > 200) {
+      toast.error("Title must be between 3 and 200 characters.");
+      return;
+    }
+    if (cleanDistrict.length < 2 || cleanDistrict.length > 100) {
+      toast.error("District must be between 2 and 100 characters.");
+      return;
+    }
+    if (!Number.isInteger(parsedBeneficiaries) || parsedBeneficiaries < 0 || parsedBeneficiaries > 10000000) {
+      toast.error("Beneficiaries count must be a whole number between 0 and 10,000,000.");
+      return;
+    }
+    if (cleanFilingCode.length > 100) {
+      toast.error("Patent / Filing Code must be 100 characters or fewer.");
+      return;
+    }
+    if (cleanOrgName.length > 200) {
+      toast.error("Partner organization name must be 200 characters or fewer.");
+      return;
+    }
+    if (cleanNotes.length > 1500) {
+      toast.error("Verification notes must be 1500 characters or fewer.");
+      return;
     }
 
     setLoading(true);
     try {
       const created = await analyticsService.createImpactRecord({
-        title: title.trim(),
+        title: cleanTitle,
         recordType,
-        district: district.trim() || "Ranchi",
+        district: cleanDistrict,
         category,
-        beneficiariesCount: parseInt(beneficiariesCount, 10) || 0,
-        filingCode: filingCode.trim() || null,
-        organizationName: organizationName.trim() || null,
-        notes: notes.trim() || null,
+        beneficiariesCount: parsedBeneficiaries,
+        filingCode: cleanFilingCode || null,
+        organizationName: cleanOrgName || null,
+        notes: cleanNotes || null,
       });
       toast.success("Impact & IP milestone recorded!");
       setTitle("");
@@ -59,7 +102,7 @@ export default function ImpactRecordModal({ isOpen, onClose, onCreated }) {
       if (onCreated) onCreated(created);
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Failed to record impact milestone.");
+      toast.error(getApiErrorMessage(err, "Failed to record impact milestone."));
     } finally {
       setLoading(false);
     }
@@ -69,6 +112,7 @@ export default function ImpactRecordModal({ isOpen, onClose, onCreated }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
       <div className="w-full max-w-lg glass bg-dark-800 p-6 sm:p-8 relative my-8 border-primary-500/30">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-5 right-5 text-white/50 hover:text-white transition"
           aria-label="Close modal"
@@ -81,8 +125,8 @@ export default function ImpactRecordModal({ isOpen, onClose, onCreated }) {
             <Award size={20} />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-white">Log Innovation & Impact Outcome</h2>
-            <p className="text-xs text-white/50">Track patents, startups incubated, field pilots & beneficiary impact</p>
+            <h2 className="text-xl font-bold text-white">Log Innovation &amp; Impact Outcome</h2>
+            <p className="text-xs text-white/50">Track patents, startups incubated, field pilots &amp; beneficiary impact</p>
           </div>
         </div>
 
@@ -105,7 +149,7 @@ export default function ImpactRecordModal({ isOpen, onClose, onCreated }) {
               <select
                 className="input"
                 value={recordType}
-                onChange={(e) => setRecordType(e.target.value)}
+                onChange={(e) => setRecordType(e.target.value as ImpactRecordType)}
               >
                 {RECORD_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>{t.label}</option>

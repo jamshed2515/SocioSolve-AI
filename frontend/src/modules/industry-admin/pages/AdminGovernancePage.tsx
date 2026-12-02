@@ -1,10 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link } from "react-router-dom";
-import DashboardLayout from "../../components/layouts/DashboardLayout";
-import adminGovernanceService from "../../services/adminGovernanceService";
-import organizationService from "../../services/organizationService";
-import partnershipService from "../../services/partnershipService";
-import challengeService from "../../services/challengeService";
 import toast from "react-hot-toast";
 import {
   Shield,
@@ -21,30 +16,57 @@ import {
   Search,
   ArrowRight,
   ShieldCheck,
+  Eye,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
+import DashboardLayout from "../../../components/layouts/DashboardLayout";
+import challengeService from "../../../services/challengeService";
+import adminGovernanceService from "../services/adminGovernanceService";
+import organizationService from "../services/organizationService";
+import partnershipService from "../services/partnershipService";
+import OrganizationDetailsModal from "../components/OrganizationDetailsModal";
+import OpportunityDetailsModal from "../components/OpportunityDetailsModal";
+import {
+  getApiErrorMessage,
+  type AdminUserItem,
+  type OrganizationProfile,
+  type PartnershipOpportunity,
+} from "../types";
+
+interface ChallengeSummary {
+  id: string;
+  challengeCode?: string;
+  title: string;
+  category?: string;
+  location?: string;
+  authorName?: string;
+  status?: string;
+}
+
+type GovernanceTab = "users" | "organizations" | "partnerships" | "challenges";
 
 export default function AdminGovernancePage() {
-  const [tab, setTab] = useState("users");
+  const [tab, setTab] = useState<GovernanceTab>("users");
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  // Users
-  const [users, setUsers] = useState([]);
+  const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [userSearch, setUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [approvalFilter, setApprovalFilter] = useState("all");
 
-  // Organizations
-  const [orgs, setOrgs] = useState([]);
+  const [orgs, setOrgs] = useState<OrganizationProfile[]>([]);
+  const [selectedOrg, setSelectedOrg] = useState<OrganizationProfile | null>(null);
 
-  // Challenges awaiting review
-  const [challenges, setChallenges] = useState([]);
-
-  // Partnerships oversight
-  const [partnerships, setPartnerships] = useState([]);
+  const [challenges, setChallenges] = useState<ChallengeSummary[]>([]);
+  const [partnerships, setPartnerships] = useState<PartnershipOpportunity[]>([]);
+  const [selectedOpp, setSelectedOpp] = useState<PartnershipOpportunity | null>(null);
 
   const loadGovernanceData = useCallback(async () => {
     setLoading(true);
+    setErrorMsg("");
     try {
       const [uRes, oRes, cRes, pRes] = await Promise.all([
         adminGovernanceService.listAllUsers({
@@ -59,70 +81,101 @@ export default function AdminGovernancePage() {
       ]);
       setUsers(uRes.users || []);
       setOrgs(oRes.organizations || []);
-      setChallenges(cRes.challenges || []);
+      setChallenges((cRes as { challenges?: ChallengeSummary[] })?.challenges || []);
       setPartnerships(pRes.data?.opportunities || []);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Failed to load governance console.");
+      const msg = getApiErrorMessage(err, "Failed to load governance console.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   }, [userSearch, roleFilter, approvalFilter]);
 
   useEffect(() => {
-    loadGovernanceData();
+    const timer = window.setTimeout(() => {
+      void loadGovernanceData();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadGovernanceData]);
 
-  const handleToggleUserActive = async (userItem) => {
+  const handleToggleUserActive = async (userItem: AdminUserItem) => {
     setBusyId(userItem.id);
     try {
       await adminGovernanceService.setUserActive(userItem.id, !userItem.isActive);
       toast.success(`${userItem.name} ${userItem.isActive ? "suspended" : "reactivated"}.`);
-      loadGovernanceData();
+      void loadGovernanceData();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Action failed.");
+      toast.error(getApiErrorMessage(err, "Action failed."));
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleUserApproval = async (userItem, approve) => {
+  const handleUserApproval = async (userItem: AdminUserItem, approve: boolean) => {
     setBusyId(userItem.id);
     try {
       await adminGovernanceService.setUserApproval(userItem.id, approve);
       toast.success(`${userItem.name} ${approve ? "approved" : "rejected"}.`);
-      loadGovernanceData();
+      void loadGovernanceData();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Approval update failed.");
+      toast.error(getApiErrorMessage(err, "Approval update failed."));
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleVerifyOrg = async (org, isVerified, isSuspended) => {
+  const handleVerifyOrg = async (org: OrganizationProfile, isVerified: boolean, isSuspended: boolean) => {
     setBusyId(org.id);
     try {
       await organizationService.verifyOrganization(org.id, { isVerified, isSuspended });
       toast.success(`Updated organization '${org.name}'.`);
-      loadGovernanceData();
+      void loadGovernanceData();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Could not update organization.");
+      toast.error(getApiErrorMessage(err, "Could not update organization."));
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleModeratePartnership = async (opp, action) => {
+  const handleModeratePartnership = async (
+    opp: PartnershipOpportunity,
+    action: "suspend" | "restore" | "close"
+  ) => {
     setBusyId(opp.id);
     try {
       await adminGovernanceService.moderatePartnership(
         opp.id,
         action,
-        action === "suspend" ? "Suspended during administrative review." : "Restored by administrator."
+        action === "suspend"
+          ? "Suspended during administrative review."
+          : action === "close"
+          ? "Closed by administrator."
+          : "Restored by administrator."
       );
-      toast.success(`Partnership '${opp.title}' ${action}ed.`);
-      loadGovernanceData();
+      toast.success(`Partnership '${opp.title}' updated.`);
+      void loadGovernanceData();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Moderation failed.");
+      toast.error(getApiErrorMessage(err, "Moderation failed."));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleModerateChallenge = async (ch: ChallengeSummary, targetStatus: "published" | "closed") => {
+    setBusyId(ch.id);
+    try {
+      await challengeService.updateChallengeStatus(ch.id, {
+        status: targetStatus,
+        reason:
+          targetStatus === "published"
+            ? "Verified and published via Admin Governance Console."
+            : "Closed during administrative moderation.",
+      });
+      toast.success(`Challenge '${ch.title}' marked as ${targetStatus}.`);
+      void loadGovernanceData();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not update challenge status."));
     } finally {
       setBusyId(null);
     }
@@ -130,7 +183,6 @@ export default function AdminGovernancePage() {
 
   return (
     <DashboardLayout title="Admin Governance Console">
-      {/* Banner */}
       <div className="glass p-6 mb-6 bg-gradient-to-r from-rose-500/15 via-pink-500/10 to-amber-500/10 border-rose-500/25">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -140,7 +192,7 @@ export default function AdminGovernancePage() {
             <div>
               <h2 className="text-xl font-bold text-white">Platform Governance &amp; Moderation Console</h2>
               <p className="text-xs text-white/60 mt-0.5">
-                Approve institutional accounts, manage active user sessions, verify organizations &amp; moderate ecosystem offers.
+                Manage users, verify organizations, moderate partnership offers &amp; review submitted societal challenges.
               </p>
             </div>
           </div>
@@ -151,7 +203,7 @@ export default function AdminGovernancePage() {
         </div>
       </div>
 
-      {/* Navigation Tabs */}
+      {/* Tabs */}
       <div className="flex flex-wrap gap-2 mb-6">
         <button
           type="button"
@@ -191,7 +243,18 @@ export default function AdminGovernancePage() {
         </button>
       </div>
 
-      {/* TAB: Users Governance */}
+      {errorMsg && (
+        <div className="glass p-4 mb-6 border-red-500/30 bg-red-500/10 flex items-center justify-between gap-3 text-sm text-red-300">
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={16} /> {errorMsg}
+          </span>
+          <button type="button" onClick={() => void loadGovernanceData()} className="btn-ghost text-xs px-3 py-1.5">
+            <RefreshCw size={13} /> Retry
+          </button>
+        </div>
+      )}
+
+      {/* TAB: Users */}
       {tab === "users" && (
         <div className="glass p-6 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -232,9 +295,9 @@ export default function AdminGovernancePage() {
           </div>
 
           {loading ? (
-            <p className="text-center py-8 text-white/40 text-sm">Loading users...</p>
+            <div className="py-8 text-center text-white/40 text-sm">Loading users...</div>
           ) : users.length === 0 ? (
-            <p className="text-center py-8 text-white/40 text-sm">No users found matching filters.</p>
+            <div className="py-8 text-center text-white/40 text-sm">No users found matching filters.</div>
           ) : (
             <div className="space-y-2.5">
               {users.map((u) => {
@@ -263,7 +326,7 @@ export default function AdminGovernancePage() {
                           {u.approvalStatus}
                         </span>
                         {!u.isActive && (
-                          <span className="badge bg-red-500/20 text-red-300 text-[10px]">Deactivated</span>
+                          <span className="badge bg-red-500/20 text-red-300 text-[10px]">Suspended</span>
                         )}
                       </div>
                       <p className="text-xs text-white/50">
@@ -278,7 +341,7 @@ export default function AdminGovernancePage() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleUserApproval(u, true)}
+                            onClick={() => void handleUserApproval(u, true)}
                             className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-medium inline-flex items-center gap-1"
                           >
                             <Check size={13} /> Approve
@@ -286,7 +349,7 @@ export default function AdminGovernancePage() {
                           <button
                             type="button"
                             disabled={isBusy}
-                            onClick={() => handleUserApproval(u, false)}
+                            onClick={() => void handleUserApproval(u, false)}
                             className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium inline-flex items-center gap-1"
                           >
                             <X size={13} /> Reject
@@ -298,7 +361,7 @@ export default function AdminGovernancePage() {
                         <button
                           type="button"
                           disabled={isBusy}
-                          onClick={() => handleToggleUserActive(u)}
+                          onClick={() => void handleToggleUserActive(u)}
                           className={`px-3 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition ${
                             u.isActive
                               ? "bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-300"
@@ -325,11 +388,13 @@ export default function AdminGovernancePage() {
         </div>
       )}
 
-      {/* TAB: Organizations Governance */}
+      {/* TAB: Organizations */}
       {tab === "organizations" && (
         <div className="glass p-6 space-y-3">
           <h3 className="text-base font-semibold text-white mb-2">Organization Verification &amp; Oversight</h3>
-          {orgs.length === 0 ? (
+          {loading ? (
+            <div className="py-8 text-center text-white/40 text-sm">Loading organizations...</div>
+          ) : orgs.length === 0 ? (
             <p className="text-sm text-white/40 text-center py-8">No organizations registered yet.</p>
           ) : (
             orgs.map((org) => {
@@ -355,11 +420,18 @@ export default function AdminGovernancePage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOrg(org)}
+                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <Eye size={13} /> Details
+                    </button>
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => handleVerifyOrg(org, !org.isVerified, org.isSuspended)}
+                      onClick={() => void handleVerifyOrg(org, !org.isVerified, org.isSuspended)}
                       className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-medium inline-flex items-center gap-1"
                     >
                       <ShieldCheck size={13} /> {org.isVerified ? "Unverify" : "Verify"}
@@ -367,7 +439,7 @@ export default function AdminGovernancePage() {
                     <button
                       type="button"
                       disabled={isBusy}
-                      onClick={() => handleVerifyOrg(org, org.isVerified, !org.isSuspended)}
+                      onClick={() => void handleVerifyOrg(org, org.isVerified, !org.isSuspended)}
                       className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-red-500/20 text-white/80 hover:text-red-300 text-xs font-medium inline-flex items-center gap-1"
                     >
                       {org.isSuspended ? <RotateCcw size={13} /> : <Ban size={13} />}
@@ -381,11 +453,13 @@ export default function AdminGovernancePage() {
         </div>
       )}
 
-      {/* TAB: Partnership Offers Moderation */}
+      {/* TAB: Partnerships */}
       {tab === "partnerships" && (
         <div className="glass p-6 space-y-3">
           <h3 className="text-base font-semibold text-white mb-2">Industry Partnership Offers Oversight</h3>
-          {partnerships.length === 0 ? (
+          {loading ? (
+            <div className="py-8 text-center text-white/40 text-sm">Loading partnerships...</div>
+          ) : partnerships.length === 0 ? (
             <p className="text-sm text-white/40 text-center py-8">No partnership offers available.</p>
           ) : (
             partnerships.map((opp) => {
@@ -416,24 +490,31 @@ export default function AdminGovernancePage() {
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedOpp(opp)}
+                      className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <Eye size={13} /> Details
+                    </button>
                     {opp.status === "Suspended" ? (
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleModeratePartnership(opp, "restore")}
+                        onClick={() => void handleModeratePartnership(opp, "restore")}
                         className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-medium inline-flex items-center gap-1"
                       >
-                        <RotateCcw size={13} /> Restore Offer
+                        <RotateCcw size={13} /> Restore
                       </button>
                     ) : (
                       <button
                         type="button"
                         disabled={isBusy}
-                        onClick={() => handleModeratePartnership(opp, "suspend")}
+                        onClick={() => void handleModeratePartnership(opp, "suspend")}
                         className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium inline-flex items-center gap-1"
                       >
-                        <Ban size={13} /> Suspend Offer
+                        <Ban size={13} /> Suspend
                       </button>
                     )}
                   </div>
@@ -444,37 +525,65 @@ export default function AdminGovernancePage() {
         </div>
       )}
 
-      {/* TAB: Submitted Challenges Moderation */}
+      {/* TAB: Submitted Challenges Moderation (reusing Module 2 API) */}
       {tab === "challenges" && (
         <div className="glass p-6 space-y-3">
           <h3 className="text-base font-semibold text-white mb-2">Submitted Challenges Awaiting Moderation</h3>
-          {challenges.length === 0 ? (
+          {loading ? (
+            <div className="py-8 text-center text-white/40 text-sm">Loading submitted challenges...</div>
+          ) : challenges.length === 0 ? (
             <p className="text-sm text-white/40 text-center py-8">No pending challenge submissions right now.</p>
           ) : (
-            challenges.map((ch) => (
-              <div
-                key={ch.id}
-                className="p-4 rounded-xl bg-white/5 border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2 text-xs mb-1">
-                    <span className="badge bg-primary-500/20 text-primary-300">{ch.category}</span>
-                    <span className="text-white/40 font-mono">{ch.challengeCode}</span>
+            challenges.map((ch) => {
+              const isBusy = busyId === ch.id;
+              return (
+                <div
+                  key={ch.id}
+                  className="p-4 rounded-xl bg-white/5 border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 text-xs mb-1">
+                      <span className="badge bg-primary-500/20 text-primary-300">{ch.category || "General"}</span>
+                      {ch.challengeCode && (
+                        <span className="text-white/40 font-mono">{ch.challengeCode}</span>
+                      )}
+                    </div>
+                    <h4 className="text-sm font-bold text-white">{ch.title}</h4>
+                    <p className="text-xs text-white/50">
+                      By {ch.authorName || "Citizen"} · {ch.location || "Unspecified"}
+                    </p>
                   </div>
-                  <h4 className="text-sm font-bold text-white">{ch.title}</h4>
-                  <p className="text-xs text-white/50">
-                    By {ch.authorName} · {ch.location}
-                  </p>
-                </div>
 
-                <Link to={`/challenges/${ch.id}`} className="btn-primary text-xs px-3.5 py-2 shrink-0">
-                  Review &amp; Moderate <ArrowRight size={13} />
-                </Link>
-              </div>
-            ))
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleModerateChallenge(ch, "published")}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <Check size={13} /> Publish
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleModerateChallenge(ch, "closed")}
+                      className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium inline-flex items-center gap-1"
+                    >
+                      <X size={13} /> Reject / Close
+                    </button>
+                    <Link to={`/challenges/${ch.id}`} className="btn-ghost text-xs px-3 py-1.5">
+                      Inspect <ArrowRight size={13} />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })
           )}
         </div>
       )}
+
+      <OrganizationDetailsModal organization={selectedOrg} onClose={() => setSelectedOrg(null)} />
+      <OpportunityDetailsModal opportunity={selectedOpp} onClose={() => setSelectedOpp(null)} />
     </DashboardLayout>
   );
 }

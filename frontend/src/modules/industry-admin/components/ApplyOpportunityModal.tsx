@@ -1,14 +1,43 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type FormEvent } from "react";
 import { X, Users, Send, Building2, FileText } from "lucide-react";
 import toast from "react-hot-toast";
-import partnershipService from "../../services/partnershipService";
-import proposalService from "../../services/proposalService";
-import api from "../../services/api";
+import partnershipService from "../services/partnershipService";
+import proposalService from "../../../services/proposalService";
+import api from "../../../services/api";
+import {
+  getApiErrorMessage,
+  type PartnershipApplication,
+  type PartnershipOpportunity,
+} from "../types";
 
-export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, onApplied }) {
+interface TeamOption {
+  id: string;
+  name: string;
+  members?: unknown[];
+}
+
+interface ProposalOption {
+  id: string;
+  title: string;
+  proposalCode?: string;
+}
+
+interface ApplyOpportunityModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  opportunity: PartnershipOpportunity | null;
+  onApplied?: (application: PartnershipApplication) => void;
+}
+
+export default function ApplyOpportunityModal({
+  isOpen,
+  onClose,
+  opportunity,
+  onApplied,
+}: ApplyOpportunityModalProps) {
   const [loading, setLoading] = useState(false);
-  const [teams, setTeams] = useState([]);
-  const [proposals, setProposals] = useState([]);
+  const [teams, setTeams] = useState<TeamOption[]>([]);
+  const [proposals, setProposals] = useState<ProposalOption[]>([]);
   const [selectedTeamId, setSelectedTeamId] = useState("");
   const [teamName, setTeamName] = useState("");
   const [selectedProposalId, setSelectedProposalId] = useState("");
@@ -19,7 +48,7 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
     let active = true;
 
     Promise.allSettled([
-      api.get("/teams/my", { params: { limit: 25 } }),
+      api.get<{ teams?: TeamOption[] }>("/teams/my", { params: { limit: 25 } }),
       proposalService.listMyProposals({ limit: 25 }),
     ]).then(([teamsRes, propsRes]) => {
       if (!active) return;
@@ -32,7 +61,8 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
         }
       }
       if (propsRes.status === "fulfilled") {
-        setProposals(propsRes.value?.items || []);
+        const propList = (propsRes.value as { items?: ProposalOption[] })?.items || [];
+        setProposals(propList);
       }
     });
 
@@ -43,7 +73,7 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
 
   if (!isOpen || !opportunity) return null;
 
-  const handleSelectTeam = (tid) => {
+  const handleSelectTeam = (tid: string) => {
     setSelectedTeamId(tid);
     const found = teams.find((t) => t.id === tid);
     if (found) {
@@ -51,22 +81,27 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (teamName.trim().length < 2) {
-      return toast.error("Please select a team or enter a valid team name (at least 2 characters).");
+    const cleanTeamName = teamName.trim();
+    const cleanMessage = message.trim();
+
+    if (cleanTeamName.length < 2 || cleanTeamName.length > 100) {
+      toast.error("Team name must be between 2 and 100 characters.");
+      return;
     }
-    if (message.trim().length < 20) {
-      return toast.error("Please explain your project and why your team is applying (at least 20 characters).");
+    if (cleanMessage.length < 20 || cleanMessage.length > 2000) {
+      toast.error("Pitch message must be between 20 and 2000 characters.");
+      return;
     }
 
     setLoading(true);
     try {
       const payload = {
-        teamName: teamName.trim(),
+        teamName: cleanTeamName,
         teamId: selectedTeamId || null,
         proposalId: selectedProposalId || null,
-        message: message.trim(),
+        message: cleanMessage,
       };
       const res = await partnershipService.applyToOpportunity(opportunity.id, payload);
       toast.success("Application submitted successfully! The industry partner has been notified.");
@@ -74,7 +109,7 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
       if (onApplied) onApplied(res.data);
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Failed to submit application.");
+      toast.error(getApiErrorMessage(err, "Failed to submit application."));
     } finally {
       setLoading(false);
     }
@@ -84,6 +119,7 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
       <div className="w-full max-w-lg glass bg-dark-800 p-6 sm:p-8 relative my-8 border-violet-500/30">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-5 right-5 text-white/50 hover:text-white transition"
           aria-label="Close modal"
@@ -111,15 +147,9 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
             {opportunity.organizationName}
             {opportunity.district ? ` · ${opportunity.district}` : ""}
           </p>
-          {opportunity.resourcesOffered?.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              {opportunity.resourcesOffered.map((res, i) => (
-                <span key={i} className="px-2 py-0.5 rounded-md bg-white/5 text-white/70 text-[11px]">
-                  {res}
-                </span>
-              ))}
-            </div>
-          )}
+          <p className="text-white/50">
+            Team Capacity: <strong className="text-white">{opportunity.acceptedTeamsCount || 0}</strong>/{opportunity.maxTeams} accepted
+          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -176,7 +206,7 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
           )}
 
           <div>
-            <label className="label">Application Message & Pitch *</label>
+            <label className="label">Application Message &amp; Pitch *</label>
             <textarea
               rows={4}
               className="input resize-none"
@@ -188,12 +218,7 @@ export default function ApplyOpportunityModal({ isOpen, onClose, opportunity, on
           </div>
 
           <div className="flex justify-end gap-3 pt-3 border-t border-white/10">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="btn-ghost text-sm"
-            >
+            <button type="button" onClick={onClose} disabled={loading} className="btn-ghost text-sm">
               Cancel
             </button>
             <button

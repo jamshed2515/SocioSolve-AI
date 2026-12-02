@@ -8,6 +8,7 @@ import io
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 from bson import ObjectId
+from fastapi import HTTPException, status
 
 from app.config.database import get_database
 from app.models.impact import ImpactRecordType, new_impact_record_document
@@ -327,7 +328,7 @@ async def get_analytics_overview(
         FunnelStageItem(stage="Resolved Challenges", count=resolved_ch_count, conversionPct=round((resolved_ch_count / base_count) * 100, 1) if challenges else 0.0),
     ]
 
-    # Impact & IP summary (combining explicit impact_records + resolved/accepted data)
+    # Impact & IP summary (strictly aggregated from recorded database data—zero synthetic multipliers)
     patents_filed = sum(1 for i in impacts if i.get("recordType") == ImpactRecordType.PATENT_IP.value)
     startups_incubated = sum(1 for i in impacts if i.get("recordType") == ImpactRecordType.STARTUP_INCUBATED.value)
     pilots_deployed = sum(1 for i in impacts if i.get("recordType") == ImpactRecordType.PILOT_DEPLOYED.value)
@@ -337,8 +338,8 @@ async def get_analytics_overview(
     impact_summary = {
         "patentsFiled": patents_filed,
         "startupsIncubated": startups_incubated,
-        "pilotsDeployed": pilots_deployed + resolved_ch_count,
-        "estimatedBeneficiaries": explicit_beneficiaries + (resolved_ch_count * 250) + (accepted_prop_count * 100),
+        "pilotsDeployed": pilots_deployed,
+        "estimatedBeneficiaries": explicit_beneficiaries,
         "explicitBeneficiaries": explicit_beneficiaries,
         "totalImpactRecords": len(impacts),
         "verifiedOrganizations": verified_orgs,
@@ -432,3 +433,150 @@ async def export_analytics_csv(
         writer.writerow([stage.stage, stage.count, stage.conversionPct])
 
     return output.getvalue()
+
+
+async def get_impact_record_by_id(record_id: str) -> ImpactRecordResponse:
+    """Retrieve a single impact / IP milestone record by ID."""
+    db = get_database()
+    if not ObjectId.is_valid(record_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid impact record ID.")
+    doc = await db.impact_records.find_one({"_id": ObjectId(record_id)})
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Impact record not found.")
+    return _doc_to_impact(doc)
+
+
+async def verify_impact_record(record_id: str, verified: bool) -> ImpactRecordResponse:
+    """Admin verification toggle for an innovation/IP/impact record."""
+    db = get_database()
+    if not ObjectId.is_valid(record_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid impact record ID.")
+    oid = ObjectId(record_id)
+    doc = await db.impact_records.find_one({"_id": oid})
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Impact record not found.")
+    await db.impact_records.update_one(
+        {"_id": oid},
+        {"$set": {"verified": bool(verified), "updatedAt": datetime.now(timezone.utc)}},
+    )
+    return _doc_to_impact(await db.impact_records.find_one({"_id": oid}))
+
+
+def _pdf_escape(text: str) -> str:
+    safe = text.encode("latin-1", "replace").decode("latin-1")
+    return safe.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _build_pdf_document(lines: List[str]) -> bytes:
+    """Build a valid multi-line single/multi-page PDF 1.4 binary document using standard Helvetica."""
+    lines_per_page = 48
+    pages_lines = [lines[i:i + lines_per_page] for i in range(0, max(1, len(lines)), lines_per_page)]
+    objects: List[bytes] = []
+
+    # 1: Catalog, 2: Pages, 3: Font (placeholders appended cleanly below)
+    font_obj_num = 3
+    page_obj_nums: List[int] = []
+    content_obj_nums: List[int] = []
+
+    next_obj_num = 4
+    for _ in pages_lines:
+        page_obj_nums.append(next_obj_num)
+        content_obj_nums.append(next_obj_num + 1)
+        next_obj_num += 2
+
+    kids_refs = " ".join(f"{n} 0 R" for n in page_obj_nums)
+    objects.append(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    objects.append(f"2 0 obj\n<< /Type /Pages /Kids [{kids_refs}] /Count {len(page_obj_nums)} >>\nendobj\n".encode("ascii"))
+    objects.append(f"{font_obj_num} 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n".encode("ascii"))
+
+    for idx, page_lines in enumerate(pages_lines):
+        p_num = page_obj_nums[idx]
+        c_num = content_obj_nums[idx]
+        stream_cmds = ["BT", "/F1 10 Tf", "50 760 Td", "14 TL"]
+        for line_idx, line in enumerate(page_lines):
+            escaped = _pdf_escape(line[:105])
+            if line_idx == 0:
+                stream_cmds.append(f"({escaped}) Tj")
+            else:
+                stream_cmds.append(f"T* ({escaped}) Tj")
+        stream_cmds.append("ET")
+        stream_bytes = "\n".join(stream_cmds).encode("latin-1", "replace")
+
+        objects.append(
+            f"{p_num} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
+            f"/Resources << /Font << /F1 {font_obj_num} 0 R >> >> /Contents {c_num} 0 R >>\nendobj\n".encode("ascii")
+        )
+        objects.append(
+            f"{c_num} 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
+            + stream_bytes
+            + b"\nendstream\nendobj\n"
+        )
+
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(out))
+        out.extend(obj)
+
+    xref_pos = len(out)
+    out.extend(f"xref\n0 {len(offsets)}\n0000000000 65535 f \n".encode("ascii"))
+    for off in offsets[1:]:
+        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    out.extend(
+        f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_pos}\n%%EOF\n".encode("ascii")
+    )
+    return bytes(out)
+
+
+async def export_analytics_pdf(
+    *,
+    district: Optional[str] = None,
+    category: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+) -> bytes:
+    """Render filtered analytics & impact report as a valid downloadable PDF binary (FR-6.6)."""
+    overview = await get_analytics_overview(
+        district=district,
+        category=category,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    lines = [
+        "JanSetu (SocioSolve-AI) - District & Sector Impact Analytics Report",
+        f"Generated At (UTC): {overview.generatedAt.isoformat()}",
+        f"Filters: District={district or 'All'} | Sector={category or 'All'} | From={date_from or 'Any'} | To={date_to or 'Any'}",
+        "-" * 78,
+        "PLATFORM KPIs:",
+        f"  Total Users: {overview.kpis.get('totalUsers', 0)} | Verified Users: {overview.kpis.get('verifiedUsers', 0)} | Pending Approvals: {overview.kpis.get('pendingApprovals', 0)}",
+        f"  Challenges: {overview.kpis.get('totalChallenges', 0)} total | {overview.kpis.get('publishedChallenges', 0)} published | {overview.kpis.get('resolvedChallenges', 0)} resolved ({overview.kpis.get('resolutionRatePct', 0)}%)",
+        f"  Teams: {overview.kpis.get('totalTeams', 0)} | Proposals: {overview.kpis.get('totalProposals', 0)} ({overview.kpis.get('acceptedProposals', 0)} accepted)",
+        f"  Partnerships: {overview.kpis.get('totalPartnerships', 0)} total ({overview.kpis.get('activePartnerships', 0)} active) | Pledged Grants (INR): {overview.kpis.get('totalPledgedGrantInr', 0)}",
+        f"  Organizations: {overview.kpis.get('totalOrganizations', 0)} | Verified Orgs: {overview.impactSummary.get('verifiedOrganizations', 0)}",
+        "",
+        "INNOVATION, IP & SOCIETAL IMPACT OUTCOMES:",
+        f"  Patents / IPs Filed: {overview.impactSummary.get('patentsFiled', 0)} | Startups Incubated: {overview.impactSummary.get('startupsIncubated', 0)}",
+        f"  Pilots Deployed: {overview.impactSummary.get('pilotsDeployed', 0)} | Beneficiaries Reached: {overview.impactSummary.get('estimatedBeneficiaries', 0)}",
+        "",
+        "DISTRICT BREAKDOWN:",
+    ]
+    if overview.challengesByDistrict:
+        for d in overview.challengesByDistrict:
+            lines.append(f"  - {d.label}: {d.count} ({d.percentage}%)")
+    else:
+        lines.append("  - No matching district records")
+
+    lines.append("")
+    lines.append("SECTOR / CATEGORY BREAKDOWN:")
+    if overview.challengesByCategory:
+        for c in overview.challengesByCategory:
+            lines.append(f"  - {c.label}: {c.count} ({c.percentage}%)")
+    else:
+        lines.append("  - No matching sector records")
+
+    lines.append("")
+    lines.append("RESOLUTION FUNNEL:")
+    for st in overview.resolutionFunnel:
+        lines.append(f"  - {st.stage}: {st.count} ({st.conversionPct}%)")
+
+    return _build_pdf_document(lines)

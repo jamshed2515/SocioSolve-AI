@@ -38,10 +38,10 @@ import ProposalDetailsPage from "./pages/proposals/ProposalDetailsPage";
 import ReviewQueuePage     from "./pages/proposals/ReviewQueuePage";
 
 // Module 6 – Industry Partnerships, Analytics & Administration
-import PartnershipsHubPage       from "./pages/partnerships/PartnershipsHubPage";
-import OrganizationDirectoryPage from "./pages/partnerships/OrganizationDirectoryPage";
-import AnalyticsDashboardPage    from "./pages/analytics/AnalyticsDashboardPage";
-import AdminGovernancePage       from "./pages/admin/AdminGovernancePage";
+import PartnershipsHubPage       from "./modules/industry-admin/pages/PartnershipsHubPage";
+import OrganizationDirectoryPage from "./modules/industry-admin/pages/OrganizationDirectoryPage";
+import AnalyticsDashboardPage    from "./modules/industry-admin/pages/AnalyticsDashboardPage";
+import AdminGovernancePage       from "./modules/industry-admin/pages/AdminGovernancePage";
 
 // Route guards
 import ProtectedRoute from "./routes/ProtectedRoute";

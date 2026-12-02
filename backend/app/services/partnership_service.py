@@ -21,6 +21,7 @@ from app.models.partnership import (
 from app.models.user import ApprovalStatus, is_active
 from app.schemas.partnership_schema import (
     CreateOpportunityRequest,
+    UpdateOpportunityRequest,
     OpportunityResponse,
     OpportunityListResponse,
     ApplyOpportunityRequest,
@@ -233,6 +234,63 @@ async def get_my_opportunities(industry_user_id: str) -> OpportunityListResponse
     opportunities = [_doc_to_opportunity(doc) for doc in items]
 
     return OpportunityListResponse(opportunities=opportunities, total=len(opportunities))
+
+
+async def update_opportunity(
+    opportunity_id: str,
+    industry_user_id: str,
+    payload: UpdateOpportunityRequest,
+) -> OpportunityResponse:
+    """Update partnership opportunity fields. Only creator can edit; enforces maxTeams >= acceptedTeamsCount."""
+    db = get_database()
+    oid = _parse_object_id(opportunity_id, "Opportunity")
+    uid = _parse_object_id(industry_user_id, "User")
+
+    opportunity = await db.partnerships.find_one({"_id": oid})
+    if not opportunity:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Opportunity not found.")
+
+    if opportunity["industryUserId"] != uid:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You are not authorized to update this opportunity.",
+        )
+
+    if opportunity.get("status") == OpportunityStatus.SUSPENDED.value:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Suspended opportunities cannot be edited until restored by an administrator.",
+        )
+
+    updates: dict = {"updatedAt": datetime.now(timezone.utc)}
+    if payload.title is not None:
+        updates["title"] = payload.title.strip()
+    if payload.description is not None:
+        updates["description"] = payload.description.strip()
+    if payload.type is not None:
+        updates["type"] = payload.type.value
+    if payload.targetCategories is not None:
+        updates["targetCategories"] = [c.strip() for c in payload.targetCategories if c and c.strip()]
+    if payload.resourcesOffered is not None:
+        updates["resourcesOffered"] = [r.strip() for r in payload.resourcesOffered if r and r.strip()]
+    if payload.grantAmount is not None:
+        updates["grantAmount"] = float(payload.grantAmount)
+    if payload.district is not None:
+        updates["district"] = payload.district.strip() or None
+    if payload.deadline is not None:
+        updates["deadline"] = payload.deadline.strip() or None
+    if payload.maxTeams is not None:
+        accepted = int(opportunity.get("acceptedTeamsCount", 0) or 0)
+        if payload.maxTeams < accepted:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"maxTeams ({payload.maxTeams}) cannot be less than already accepted teams ({accepted}).",
+            )
+        updates["maxTeams"] = int(payload.maxTeams)
+
+    await db.partnerships.update_one({"_id": oid}, {"$set": updates})
+    updated = await db.partnerships.find_one({"_id": oid})
+    return _doc_to_opportunity(updated)
 
 
 async def update_opportunity_status(

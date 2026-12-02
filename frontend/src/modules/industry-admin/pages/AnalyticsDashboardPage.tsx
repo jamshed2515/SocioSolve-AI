@@ -1,7 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import DashboardLayout from "../../components/layouts/DashboardLayout";
-import analyticsService from "../../services/analyticsService";
-import ImpactRecordModal from "../../components/analytics/ImpactRecordModal";
 import toast from "react-hot-toast";
 import {
   BarChart3,
@@ -9,7 +6,6 @@ import {
   Printer,
   Filter,
   Plus,
-  TrendingUp,
   Award,
   Rocket,
   HeartHandshake,
@@ -18,7 +14,22 @@ import {
   CheckCircle2,
   Building2,
   FileText,
+  AlertCircle,
+  RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
+import DashboardLayout from "../../../components/layouts/DashboardLayout";
+import { useAuth } from "../../../context/AuthContext";
+import analyticsService from "../services/analyticsService";
+import ImpactRecordModal from "../components/ImpactRecordModal";
+import StatCard from "../components/StatCard";
+import "../styles/analytics-print.css";
+import {
+  getApiErrorMessage,
+  type AnalyticsOverviewResponse,
+  type AuthUserLite,
+  type ImpactRecord,
+} from "../types";
 
 const CATEGORIES = [
   "Healthcare",
@@ -31,7 +42,7 @@ const CATEGORIES = [
   "Other",
 ];
 
-const IMPACT_LABELS = {
+const IMPACT_LABELS: Record<string, { label: string; badge: string }> = {
   patent_ip: { label: "Patent / IP", badge: "bg-amber-500/20 text-amber-300" },
   startup_incubated: { label: "Startup Incubated", badge: "bg-violet-500/20 text-violet-300" },
   pilot_deployed: { label: "Pilot Deployed", badge: "bg-emerald-500/20 text-emerald-300" },
@@ -39,11 +50,17 @@ const IMPACT_LABELS = {
 };
 
 export default function AnalyticsDashboardPage() {
-  const [overview, setOverview] = useState(null);
-  const [impactRecords, setImpactRecords] = useState([]);
+  const { user } = useAuth() as { user: AuthUserLite | null };
+  const isAdmin = user?.role === "admin";
+
+  const [overview, setOverview] = useState<AnalyticsOverviewResponse | null>(null);
+  const [impactRecords, setImpactRecords] = useState<ImpactRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [exporting, setExporting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
   const [impactModalOpen, setImpactModalOpen] = useState(false);
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
 
   const [district, setDistrict] = useState("");
   const [category, setCategory] = useState("");
@@ -51,9 +68,16 @@ export default function AnalyticsDashboardPage() {
   const [dateTo, setDateTo] = useState("");
 
   const loadAnalytics = useCallback(async () => {
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setErrorMsg("Start date cannot be later than end date.");
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
+    setErrorMsg("");
     try {
-      const params = {};
+      const params: Record<string, string | undefined> = {};
       if (district.trim()) params.district = district.trim();
       if (category) params.category = category;
       if (dateFrom) params.date_from = dateFrom;
@@ -69,74 +93,80 @@ export default function AnalyticsDashboardPage() {
       setOverview(ov);
       setImpactRecords(imp.records || []);
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Failed to load impact analytics.");
+      const msg = getApiErrorMessage(err, "Failed to load impact analytics.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   }, [district, category, dateFrom, dateTo]);
 
   useEffect(() => {
-    loadAnalytics();
+    const timer = window.setTimeout(() => {
+      void loadAnalytics();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadAnalytics]);
 
+  const buildFilterParams = (): Record<string, string | undefined> => {
+    const params: Record<string, string | undefined> = {};
+    if (district.trim()) params.district = district.trim();
+    if (category) params.category = category;
+    if (dateFrom) params.date_from = dateFrom;
+    if (dateTo) params.date_to = dateTo;
+    return params;
+  };
+
   const handleExportCsv = async () => {
-    setExporting(true);
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      toast.error("Start date cannot be later than end date.");
+      return;
+    }
+    setExportingCsv(true);
     try {
-      const params = {};
-      if (district.trim()) params.district = district.trim();
-      if (category) params.category = category;
-      if (dateFrom) params.date_from = dateFrom;
-      if (dateTo) params.date_to = dateTo;
-      await analyticsService.exportCsv(params);
+      await analyticsService.exportCsv(buildFilterParams());
       toast.success("CSV analytics report downloaded!");
-    } catch {
-      toast.error("Failed to export CSV report.");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to export CSV report."));
     } finally {
-      setExporting(false);
+      setExportingCsv(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      toast.error("Start date cannot be later than end date.");
+      return;
+    }
+    setExportingPdf(true);
+    try {
+      await analyticsService.exportPdf(buildFilterParams());
+      toast.success("PDF analytics report downloaded!");
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Failed to export PDF report."));
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
+  const handleToggleVerifyImpact = async (rec: ImpactRecord) => {
+    setVerifyingId(rec.id);
+    try {
+      await analyticsService.verifyImpactRecord(rec.id, !rec.verified);
+      toast.success(`Marked record as ${!rec.verified ? "verified" : "unverified"}.`);
+      void loadAnalytics();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Could not update verification."));
+    } finally {
+      setVerifyingId(null);
     }
   };
 
   const kpis = overview?.kpis || {};
   const impact = overview?.impactSummary || {};
 
-  const topCards = [
-    {
-      label: "Total Challenges",
-      value: kpis.totalChallenges ?? 0,
-      sub: `${kpis.publishedChallenges ?? 0} published · ${kpis.resolutionRatePct ?? 0}% resolved`,
-      icon: Compass,
-      color: "text-cyan-400",
-      bg: "bg-cyan-500/10",
-    },
-    {
-      label: "Student Teams & Proposals",
-      value: `${kpis.totalTeams ?? 0} / ${kpis.totalProposals ?? 0}`,
-      sub: `${kpis.acceptedProposals ?? 0} accepted · Avg ${kpis.averageProposalScore ?? 0} pts`,
-      icon: FileText,
-      color: "text-violet-400",
-      bg: "bg-violet-500/10",
-    },
-    {
-      label: "Industry Grants & Offers",
-      value: `₹${(kpis.totalPledgedGrantInr ?? 0).toLocaleString("en-IN")}`,
-      sub: `${kpis.activePartnerships ?? 0} active offers · ${kpis.acceptedPartnershipTeams ?? 0} teams backed`,
-      icon: Building2,
-      color: "text-emerald-400",
-      bg: "bg-emerald-500/10",
-    },
-    {
-      label: "Estimated Beneficiaries",
-      value: (impact.estimatedBeneficiaries ?? 0).toLocaleString("en-IN"),
-      sub: `${impact.pilotsDeployed ?? 0} pilots · ${impact.patentsFiled ?? 0} IPs · ${impact.startupsIncubated ?? 0} startups`,
-      icon: HeartHandshake,
-      color: "text-amber-400",
-      bg: "bg-amber-500/10",
-    },
-  ];
-
   return (
     <DashboardLayout title="District & Sector Impact Analytics">
-      {/* Header Banner */}
       <div className="glass p-6 mb-6 bg-gradient-to-r from-primary-500/15 via-cyan-500/10 to-emerald-500/10 border-primary-500/25">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -146,7 +176,7 @@ export default function AnalyticsDashboardPage() {
             <div>
               <h2 className="text-xl font-bold text-white">Societal Impact &amp; Ecosystem Analytics</h2>
               <p className="text-xs text-white/60 mt-0.5">
-                Live Jharkhand district-wise &amp; sectoral distribution, resolution funnel, industry sponsorships &amp; IP outcomes.
+                Live Jharkhand district-wise &amp; sectoral distribution, resolution funnel, industry grants &amp; IP outcomes.
               </p>
             </div>
           </div>
@@ -161,11 +191,19 @@ export default function AnalyticsDashboardPage() {
             </button>
             <button
               type="button"
-              onClick={handleExportCsv}
-              disabled={exporting}
+              onClick={() => void handleExportCsv()}
+              disabled={exportingCsv}
               className="btn-ghost text-xs px-4 py-2.5"
             >
-              <Download size={15} /> {exporting ? "Exporting..." : "Export CSV"}
+              <Download size={15} /> {exportingCsv ? "Exporting..." : "Export CSV"}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportPdf()}
+              disabled={exportingPdf}
+              className="btn-ghost text-xs px-4 py-2.5"
+            >
+              <FileText size={15} /> {exportingPdf ? "Generating..." : "Download PDF"}
             </button>
             <button
               type="button"
@@ -241,38 +279,68 @@ export default function AnalyticsDashboardPage() {
         </button>
       </div>
 
+      {errorMsg && (
+        <div className="glass p-4 mb-6 border-red-500/30 bg-red-500/10 flex items-center justify-between gap-3 text-sm text-red-300">
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={16} /> {errorMsg}
+          </span>
+          <button type="button" onClick={() => void loadAnalytics()} className="btn-ghost text-xs px-3 py-1.5">
+            <RefreshCw size={13} /> Retry
+          </button>
+        </div>
+      )}
+
       {loading ? (
-        <div className="glass p-12 text-center text-white/50 text-sm">Computing ecosystem analytics...</div>
+        <div className="glass p-12 flex flex-col items-center justify-center gap-3 text-white/50 text-sm">
+          <div className="w-7 h-7 border-2 border-primary-500 border-t-transparent rounded-full animate-spin" />
+          Computing ecosystem analytics...
+        </div>
       ) : (
         <div className="space-y-6">
-          {/* KPI Summary Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            {topCards.map(({ label, value, sub, icon: Icon, color, bg }) => (
-              <div key={label} className="stat-card">
-                <div className="flex items-center justify-between">
-                  <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center`}>
-                    <Icon className={color} size={20} />
-                  </div>
-                  <TrendingUp size={15} className="text-white/30" />
-                </div>
-                <p className="text-2xl font-extrabold text-white mt-2">{value}</p>
-                <p className="text-xs font-semibold text-white/80">{label}</p>
-                <p className="text-[11px] text-white/45">{sub}</p>
-              </div>
-            ))}
+            <StatCard
+              label="Total Challenges"
+              value={kpis.totalChallenges ?? 0}
+              subtitle={`${kpis.publishedChallenges ?? 0} published · ${kpis.resolutionRatePct ?? 0}% resolved`}
+              icon={Compass}
+              colorClass="text-cyan-400"
+              bgClass="bg-cyan-500/10"
+            />
+            <StatCard
+              label="Student Teams & Proposals"
+              value={`${kpis.totalTeams ?? 0} / ${kpis.totalProposals ?? 0}`}
+              subtitle={`${kpis.acceptedProposals ?? 0} accepted · Avg ${kpis.averageProposalScore ?? 0} pts`}
+              icon={FileText}
+              colorClass="text-violet-400"
+              bgClass="bg-violet-500/10"
+            />
+            <StatCard
+              label="Industry Grants & Offers"
+              value={`₹${(kpis.totalPledgedGrantInr ?? 0).toLocaleString("en-IN")}`}
+              subtitle={`${kpis.activePartnerships ?? 0} active offers · ${kpis.acceptedPartnershipTeams ?? 0} teams backed`}
+              icon={Building2}
+              colorClass="text-emerald-400"
+              bgClass="bg-emerald-500/10"
+            />
+            <StatCard
+              label="Recorded Beneficiaries"
+              value={(impact.estimatedBeneficiaries ?? 0).toLocaleString("en-IN")}
+              subtitle={`${impact.pilotsDeployed ?? 0} pilots · ${impact.patentsFiled ?? 0} IPs · ${impact.startupsIncubated ?? 0} startups`}
+              icon={HeartHandshake}
+              colorClass="text-amber-400"
+              bgClass="bg-amber-500/10"
+            />
           </div>
 
-          {/* District & Sector Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Sector Distribution */}
             <div className="glass p-6">
               <h3 className="text-base font-semibold text-white mb-1">Challenges by Sector / Domain</h3>
-              <p className="text-xs text-white/45 mb-5">Proportional distribution across societal categories</p>
+              <p className="text-xs text-white/45 mb-5">Live sectoral breakdown across societal domains</p>
               {(overview?.challengesByCategory || []).length === 0 ? (
                 <p className="text-xs text-white/40 py-8 text-center">No challenges match the current filter.</p>
               ) : (
                 <div className="space-y-3.5">
-                  {overview.challengesByCategory.map((item) => (
+                  {overview?.challengesByCategory.map((item) => (
                     <div key={item.label}>
                       <div className="flex justify-between text-xs mb-1.5">
                         <span className="text-white/80 font-medium">{item.label}</span>
@@ -292,15 +360,14 @@ export default function AnalyticsDashboardPage() {
               )}
             </div>
 
-            {/* District Distribution */}
             <div className="glass p-6">
               <h3 className="text-base font-semibold text-white mb-1">District-Wise Problem Density</h3>
-              <p className="text-xs text-white/45 mb-5">Geographic breakdown across districts and regions</p>
+              <p className="text-xs text-white/45 mb-5">Geographic distribution across districts and regions</p>
               {(overview?.challengesByDistrict || []).length === 0 ? (
                 <p className="text-xs text-white/40 py-8 text-center">No geographic data available for current filter.</p>
               ) : (
                 <div className="space-y-3.5 max-h-80 overflow-y-auto pr-1">
-                  {overview.challengesByDistrict.map((item) => (
+                  {overview?.challengesByDistrict.map((item) => (
                     <div key={item.label}>
                       <div className="flex justify-between text-xs mb-1.5">
                         <span className="text-white/80 font-medium">{item.label}</span>
@@ -321,12 +388,10 @@ export default function AnalyticsDashboardPage() {
             </div>
           </div>
 
-          {/* Resolution Funnel + Stakeholder Roles + Partnership Types */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Resolution Funnel */}
             <div className="glass p-6 lg:col-span-2">
               <h3 className="text-base font-semibold text-white mb-1">Problem-to-Deployment Resolution Funnel</h3>
-              <p className="text-xs text-white/45 mb-5">Lifecycle progression from citizen challenge report to resolution</p>
+              <p className="text-xs text-white/45 mb-5">Lifecycle progression from citizen report to resolution</p>
               <div className="space-y-3">
                 {(overview?.resolutionFunnel || []).map((st, idx) => (
                   <div key={st.stage} className="p-3 rounded-xl bg-white/5 border border-white/10">
@@ -341,7 +406,9 @@ export default function AnalyticsDashboardPage() {
                     <div className="h-2 bg-dark-900 rounded-full overflow-hidden">
                       <div
                         className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full"
-                        style={{ width: `${Math.min(100, Math.max(st.count > 0 ? 5 : 0, st.conversionPct))}%` }}
+                        style={{
+                          width: `${Math.min(100, Math.max(st.count > 0 ? 5 : 0, st.conversionPct))}%`,
+                        }}
                       />
                     </div>
                   </div>
@@ -349,7 +416,6 @@ export default function AnalyticsDashboardPage() {
               </div>
             </div>
 
-            {/* Innovation, IP & Stakeholders */}
             <div className="space-y-6">
               <div className="glass p-6">
                 <h3 className="text-base font-semibold text-white mb-4 flex items-center gap-2">
@@ -379,21 +445,24 @@ export default function AnalyticsDashboardPage() {
                 <h3 className="text-base font-semibold text-white mb-3 flex items-center gap-2">
                   <Users size={17} className="text-primary-400" /> Registered Stakeholders
                 </h3>
-                <div className="space-y-2.5">
-                  {(overview?.usersByRole || []).map((r) => (
-                    <div key={r.label} className="flex items-center justify-between text-xs">
-                      <span className="capitalize text-white/75">{r.label}</span>
-                      <span className="font-semibold text-white">
-                        {r.count} ({r.percentage}%)
-                      </span>
-                    </div>
-                  ))}
-                </div>
+                {(overview?.usersByRole || []).length === 0 ? (
+                  <p className="text-xs text-white/40">No stakeholders registered yet.</p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {overview?.usersByRole.map((r) => (
+                      <div key={r.label} className="flex items-center justify-between text-xs">
+                        <span className="capitalize text-white/75">{r.label}</span>
+                        <span className="font-semibold text-white">
+                          {r.count} ({r.percentage}%)
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
 
-          {/* Impact & IP Ledger */}
           <div className="glass p-6">
             <div className="flex items-center justify-between mb-4">
               <div>
@@ -414,17 +483,26 @@ export default function AnalyticsDashboardPage() {
             {impactRecords.length === 0 ? (
               <div className="text-center py-8 text-white/40 text-sm">
                 <CheckCircle2 className="mx-auto mb-2 text-emerald-400/60" size={26} />
-                No explicit IP/startup/pilot records logged yet. Click &ldquo;Log Impact / IP&rdquo; to add one.
+                No impact records logged yet. Click &ldquo;Log Impact / IP&rdquo; to record one.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {impactRecords.map((rec) => {
                   const meta = IMPACT_LABELS[rec.recordType] || IMPACT_LABELS.pilot_deployed;
                   return (
-                    <div key={rec.id} className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-1.5">
+                    <div key={rec.id} className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`badge text-[10px] ${meta.badge}`}>{meta.label}</span>
-                        <span className="text-[11px] text-white/45">{rec.district} · {rec.category}</span>
+                        <div className="flex items-center gap-2">
+                          <span className={`badge text-[10px] ${meta.badge}`}>{meta.label}</span>
+                          {rec.verified && (
+                            <span className="badge bg-emerald-500/20 text-emerald-300 text-[10px] gap-1">
+                              <ShieldCheck size={10} /> Verified
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-white/45">
+                          {rec.district} · {rec.category}
+                        </span>
                       </div>
                       <h4 className="text-sm font-bold text-white">{rec.title}</h4>
                       <div className="flex flex-wrap items-center gap-3 text-xs text-white/60">
@@ -437,6 +515,19 @@ export default function AnalyticsDashboardPage() {
                         {rec.organizationName && <span>{rec.organizationName}</span>}
                       </div>
                       {rec.notes && <p className="text-xs text-white/50">{rec.notes}</p>}
+
+                      {isAdmin && (
+                        <div className="pt-2 border-t border-white/5 flex justify-end print:hidden">
+                          <button
+                            type="button"
+                            disabled={verifyingId === rec.id}
+                            onClick={() => void handleToggleVerifyImpact(rec)}
+                            className="text-[11px] text-cyan-300 hover:underline disabled:opacity-50"
+                          >
+                            {rec.verified ? "Mark Unverified" : "Verify Outcome"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -449,7 +540,7 @@ export default function AnalyticsDashboardPage() {
       <ImpactRecordModal
         isOpen={impactModalOpen}
         onClose={() => setImpactModalOpen(false)}
-        onCreated={() => loadAnalytics()}
+        onCreated={() => void loadAnalytics()}
       />
     </DashboardLayout>
   );

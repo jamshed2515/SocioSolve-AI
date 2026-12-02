@@ -9,6 +9,7 @@ from app.middleware.auth_middleware import get_current_user, require_role
 from app.models.user import UserRole
 from app.schemas.organization_schema import (
     OrganizationUpsertRequest,
+    OrganizationUpdateRequest,
     OrganizationVerifyRequest,
     OrganizationResponse,
     OrganizationListResponse,
@@ -68,13 +69,41 @@ async def upsert_my_organization(
     "",
     response_model=OrganizationResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Register a verified partner organization (Admin)",
+    summary="Register an organization profile (University, Industry, NGO/Citizen, or Admin)",
 )
-async def create_organization_admin(
+async def create_organization(
     payload: OrganizationUpsertRequest,
-    current_user: dict = Depends(require_role(UserRole.ADMIN)),
+    current_user: dict = Depends(
+        require_role(UserRole.ADMIN, UserRole.UNIVERSITY, UserRole.INDUSTRY, UserRole.CITIZEN, require_approval=False)
+    ),
 ):
     return await organization_service.create_organization_admin(current_user, payload)
+
+
+@router.get(
+    "/{org_id}",
+    response_model=OrganizationResponse,
+    summary="Get organization profile details by ID",
+)
+async def get_organization_details(
+    org_id: str,
+    current_user: dict = Depends(get_current_user),
+):
+    is_admin = current_user.get("role") == UserRole.ADMIN.value
+    return await organization_service.get_organization_by_id(org_id, include_suspended=is_admin)
+
+
+@router.put(
+    "/{org_id}",
+    response_model=OrganizationResponse,
+    summary="Update organization profile (Owner or Admin)",
+)
+async def update_organization_details(
+    org_id: str,
+    payload: OrganizationUpdateRequest,
+    current_user: dict = Depends(get_current_user),
+):
+    return await organization_service.update_organization(org_id, payload, current_user)
 
 
 @router.patch(

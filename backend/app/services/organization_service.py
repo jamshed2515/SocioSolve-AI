@@ -12,6 +12,7 @@ from app.models.organization import OrganizationType, new_organization_document
 from app.models.user import UserRole, ApprovalStatus
 from app.schemas.organization_schema import (
     OrganizationUpsertRequest,
+    OrganizationUpdateRequest,
     OrganizationVerifyRequest,
     OrganizationResponse,
     OrganizationListResponse,
@@ -196,8 +197,13 @@ async def upsert_my_organization(current_user: dict, payload: OrganizationUpsert
 
 
 async def create_organization_admin(current_user: dict, payload: OrganizationUpsertRequest) -> OrganizationResponse:
-    """Admin creates a verified organization entry (e.g., partner university, govt body, CSR)."""
+    """Admin or authenticated institutional user registers an organization entry."""
     db = get_database()
+    is_admin = current_user.get("role") == UserRole.ADMIN.value
+    is_approved_partner = (
+        current_user.get("role") in {UserRole.UNIVERSITY.value, UserRole.INDUSTRY.value}
+        and current_user.get("approval_status") == ApprovalStatus.APPROVED.value
+    )
     doc = new_organization_document(
         name=payload.name,
         org_type=payload.orgType,
@@ -207,14 +213,86 @@ async def create_organization_admin(current_user: dict, payload: OrganizationUps
         description=payload.description,
         domains=payload.domains,
         capabilities=payload.capabilities,
-        contact_email=payload.contactEmail,
-        owner_user_id=None,
-        is_verified=True,
+        contact_email=payload.contactEmail or current_user.get("email"),
+        owner_user_id=None if is_admin else str(current_user["_id"]),
+        is_verified=is_admin or is_approved_partner,
         is_suspended=False,
     )
     res = await db.organizations.insert_one(doc)
     doc["_id"] = res.inserted_id
     return _doc_to_org(doc)
+
+
+async def get_organization_by_id(org_id: str, include_suspended: bool = False) -> OrganizationResponse:
+    """Retrieve full organization profile details by ID."""
+    db = get_database()
+    await _sync_user_organizations(db)
+    if not ObjectId.is_valid(org_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid organization ID.")
+
+    doc = await db.organizations.find_one({"_id": ObjectId(org_id)})
+    if not doc or (doc.get("isSuspended") and not include_suspended):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+
+    active_offers_count = 0
+    partnerships_col = getattr(db, "partnerships", None)
+    if partnerships_col is not None and doc.get("ownerUserId"):
+        try:
+            active_offers = await partnerships_col.find(
+                {"industryUserId": doc["ownerUserId"], "status": "Active"}
+            ).to_list(length=200)
+            active_offers_count = len(active_offers)
+        except Exception:
+            pass
+    return _doc_to_org(doc, active_offers_count=active_offers_count)
+
+
+async def update_organization(
+    org_id: str,
+    payload: OrganizationUpdateRequest,
+    current_user: dict,
+) -> OrganizationResponse:
+    """Update organization profile fields (Owner or Admin only)."""
+    db = get_database()
+    if not ObjectId.is_valid(org_id):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid organization ID.")
+
+    oid = ObjectId(org_id)
+    existing = await db.organizations.find_one({"_id": oid})
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found.")
+
+    is_admin = current_user.get("role") == UserRole.ADMIN.value
+    is_owner = existing.get("ownerUserId") is not None and str(existing["ownerUserId"]) == str(current_user["_id"])
+    if not (is_admin or is_owner):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the organization owner or an administrator can update this organization.",
+        )
+
+    updates: dict = {"updatedAt": datetime.now(timezone.utc)}
+    if payload.name is not None:
+        updates["name"] = payload.name.strip()
+    if payload.orgType is not None:
+        updates["orgType"] = payload.orgType.value
+    if payload.district is not None:
+        updates["district"] = payload.district.strip()
+    if payload.address is not None:
+        updates["address"] = payload.address.strip() or None
+    if payload.website is not None:
+        updates["website"] = payload.website.strip() or None
+    if payload.description is not None:
+        updates["description"] = payload.description.strip() or None
+    if payload.domains is not None:
+        updates["domains"] = [d.strip() for d in payload.domains if d and d.strip()]
+    if payload.capabilities is not None:
+        updates["capabilities"] = [c.strip() for c in payload.capabilities if c and c.strip()]
+    if payload.contactEmail is not None:
+        updates["contactEmail"] = payload.contactEmail.strip().lower() or None
+
+    await db.organizations.update_one({"_id": oid}, {"$set": updates})
+    updated = await db.organizations.find_one({"_id": oid})
+    return _doc_to_org(updated)
 
 
 async def verify_organization(org_id: str, payload: OrganizationVerifyRequest) -> OrganizationResponse:

@@ -19,6 +19,18 @@ class OrganizationUpsertRequest(BaseModel):
     contactEmail: Optional[str] = Field(default=None, max_length=150)
 
 
+class OrganizationUpdateRequest(BaseModel):
+    name: Optional[str] = Field(default=None, min_length=2, max_length=200)
+    orgType: Optional[OrganizationType] = None
+    district: Optional[str] = Field(default=None, min_length=2, max_length=100)
+    address: Optional[str] = Field(default=None, max_length=300)
+    website: Optional[str] = Field(default=None, max_length=300)
+    description: Optional[str] = Field(default=None, max_length=2000)
+    domains: Optional[List[str]] = Field(default=None, max_length=20)
+    capabilities: Optional[List[str]] = Field(default=None, max_length=20)
+    contactEmail: Optional[str] = Field(default=None, max_length=150)
+
+
 class OrganizationVerifyRequest(BaseModel):
     isVerified: bool
     isSuspended: Optional[bool] = None

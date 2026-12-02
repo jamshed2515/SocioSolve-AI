@@ -1,7 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
-import DashboardLayout from "../../components/layouts/DashboardLayout";
-import { useAuth } from "../../context/AuthContext";
-import organizationService from "../../services/organizationService";
+import { useState, useEffect, useCallback, type FormEvent } from "react";
 import toast from "react-hot-toast";
 import {
   Building2,
@@ -14,9 +11,23 @@ import {
   Edit3,
   X,
   Plus,
+  Eye,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
+import DashboardLayout from "../../../components/layouts/DashboardLayout";
+import { useAuth } from "../../../context/AuthContext";
+import organizationService from "../services/organizationService";
+import OrganizationDetailsModal from "../components/OrganizationDetailsModal";
+import {
+  getApiErrorMessage,
+  getApiErrorStatus,
+  type AuthUserLite,
+  type OrganizationProfile,
+  type OrganizationType,
+} from "../types";
 
-const ORG_TYPES = [
+const ORG_TYPES: { value: string; label: string }[] = [
   { value: "", label: "All Organization Types" },
   { value: "HEI", label: "Higher Education Institution (HEI)" },
   { value: "INDUSTRY", label: "Industry Partner" },
@@ -28,22 +39,25 @@ const ORG_TYPES = [
 ];
 
 export default function OrganizationDirectoryPage() {
-  const { user } = useAuth();
-  const canManageOrg = ["university", "industry", "admin"].includes(user?.role);
+  const { user } = useAuth() as { user: AuthUserLite | null };
+  const canManageOrg = ["university", "industry", "admin", "citizen"].includes(user?.role || "");
   const isAdmin = user?.role === "admin";
 
-  const [organizations, setOrganizations] = useState([]);
+  const [organizations, setOrganizations] = useState<OrganizationProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState("");
   const [search, setSearch] = useState("");
   const [orgType, setOrgType] = useState("");
   const [district, setDistrict] = useState("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
 
+  const [selectedOrg, setSelectedOrg] = useState<OrganizationProfile | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingOrgId, setEditingOrgId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [orgForm, setOrgForm] = useState({
     name: "",
-    orgType: user?.role === "university" ? "HEI" : "INDUSTRY",
+    orgType: (user?.role === "university" ? "HEI" : user?.role === "citizen" ? "NGO" : "INDUSTRY") as OrganizationType,
     district: "Ranchi",
     address: "",
     website: "",
@@ -55,75 +69,173 @@ export default function OrganizationDirectoryPage() {
 
   const loadOrganizations = useCallback(async () => {
     setLoading(true);
+    setErrorMsg("");
     try {
-      const params = {};
+      const params: Record<string, unknown> = {};
       if (orgType) params.orgType = orgType;
       if (district.trim()) params.district = district.trim();
       if (verifiedOnly) params.verifiedOnly = true;
       if (search.trim()) params.search = search.trim();
       const res = await organizationService.listOrganizations(params);
       setOrganizations(res.organizations || []);
-    } catch {
-      toast.error("Failed to load organizations directory.");
+    } catch (err) {
+      const msg = getApiErrorMessage(err, "Failed to load organizations directory.");
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
   }, [orgType, district, verifiedOnly, search]);
 
   useEffect(() => {
-    loadOrganizations();
+    const timer = window.setTimeout(() => {
+      void loadOrganizations();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadOrganizations]);
 
   const handleOpenProfileModal = async () => {
-    try {
-      const existing = await organizationService.getMyOrganization().catch(() => null);
-      if (existing) {
-        setOrgForm({
-          name: existing.name || "",
-          orgType: existing.orgType || "INDUSTRY",
-          district: existing.district || "Ranchi",
-          address: existing.address || "",
-          website: existing.website || "",
-          description: existing.description || "",
-          domainsText: (existing.domains || []).join(", "),
-          capabilitiesText: (existing.capabilities || []).join(", "),
-          contactEmail: existing.contactEmail || user?.email || "",
-        });
+    setEditingOrgId(null);
+    if (!isAdmin && ["university", "industry"].includes(user?.role || "")) {
+      try {
+        const existing = await organizationService.getMyOrganization();
+        if (existing) {
+          setEditingOrgId(existing.id);
+          setOrgForm({
+            name: existing.name || "",
+            orgType: existing.orgType || "INDUSTRY",
+            district: existing.district || "Ranchi",
+            address: existing.address || "",
+            website: existing.website || "",
+            description: existing.description || "",
+            domainsText: (existing.domains || []).join(", "),
+            capabilitiesText: (existing.capabilities || []).join(", "),
+            contactEmail: existing.contactEmail || user?.email || "",
+          });
+          setModalOpen(true);
+          return;
+        }
+      } catch (err) {
+        const status = getApiErrorStatus(err);
+        if (status === 401 || status === 403) {
+          toast.error(getApiErrorMessage(err, "Authentication or role permission error."));
+          return;
+        }
+        // 404 or null profile -> create fresh
       }
-    } catch {
-      // ignore
     }
+    setOrgForm({
+      name: "",
+      orgType: (user?.role === "university" ? "HEI" : user?.role === "citizen" ? "NGO" : "INDUSTRY") as OrganizationType,
+      district: "Ranchi",
+      address: "",
+      website: "",
+      description: "",
+      domainsText: "",
+      capabilitiesText: "",
+      contactEmail: user?.email || "",
+    });
     setModalOpen(true);
   };
 
-  const handleSaveOrg = async (e) => {
-    e.preventDefault();
-    if (orgForm.name.trim().length < 2) {
-      return toast.error("Organization name is required.");
+  const handleEditOrganizationCard = (org: OrganizationProfile) => {
+    setEditingOrgId(org.id);
+    setOrgForm({
+      name: org.name || "",
+      orgType: org.orgType || "INDUSTRY",
+      district: org.district || "Ranchi",
+      address: org.address || "",
+      website: org.website || "",
+      description: org.description || "",
+      domainsText: (org.domains || []).join(", "),
+      capabilitiesText: (org.capabilities || []).join(", "),
+      contactEmail: org.contactEmail || user?.email || "",
+    });
+    setModalOpen(true);
+  };
+
+  const handleOpenDetails = async (org: OrganizationProfile) => {
+    try {
+      const fresh = await organizationService.getOrganizationById(org.id);
+      setSelectedOrg(fresh);
+    } catch (err) {
+      if (getApiErrorStatus(err) === 401 || getApiErrorStatus(err) === 403) {
+        toast.error(getApiErrorMessage(err, "Access denied."));
+        return;
+      }
+      setSelectedOrg(org);
     }
+  };
+
+  const handleSaveOrg = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleanName = orgForm.name.trim();
+    const cleanDistrict = orgForm.district.trim();
+    const cleanAddress = orgForm.address.trim();
+    const cleanWebsite = orgForm.website.trim();
+    const cleanDesc = orgForm.description.trim();
+    const cleanEmail = orgForm.contactEmail.trim();
+    const domains = orgForm.domainsText.split(",").map((s) => s.trim()).filter(Boolean);
+    const capabilities = orgForm.capabilitiesText.split(",").map((s) => s.trim()).filter(Boolean);
+
+    if (cleanName.length < 2 || cleanName.length > 200) {
+      toast.error("Organization name must be between 2 and 200 characters.");
+      return;
+    }
+    if (cleanDistrict.length < 2 || cleanDistrict.length > 100) {
+      toast.error("District must be between 2 and 100 characters.");
+      return;
+    }
+    if (cleanAddress.length > 300) {
+      toast.error("Address must be 300 characters or fewer.");
+      return;
+    }
+    if (cleanWebsite.length > 300) {
+      toast.error("Website URL must be 300 characters or fewer.");
+      return;
+    }
+    if (cleanDesc.length > 2000) {
+      toast.error("Description must be 2000 characters or fewer.");
+      return;
+    }
+    if (cleanEmail.length > 150) {
+      toast.error("Contact email must be 150 characters or fewer.");
+      return;
+    }
+    if (domains.length > 20) {
+      toast.error("Specify at most 20 focus domains.");
+      return;
+    }
+    if (capabilities.length > 20) {
+      toast.error("Specify at most 20 capabilities.");
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
-        name: orgForm.name.trim(),
+        name: cleanName,
         orgType: orgForm.orgType,
-        district: orgForm.district.trim() || "Ranchi",
-        address: orgForm.address.trim() || null,
-        website: orgForm.website.trim() || null,
-        description: orgForm.description.trim() || null,
-        domains: orgForm.domainsText.split(",").map((s) => s.trim()).filter(Boolean),
-        capabilities: orgForm.capabilitiesText.split(",").map((s) => s.trim()).filter(Boolean),
-        contactEmail: orgForm.contactEmail.trim() || null,
+        district: cleanDistrict,
+        address: cleanAddress || null,
+        website: cleanWebsite || null,
+        description: cleanDesc || null,
+        domains,
+        capabilities,
+        contactEmail: cleanEmail || null,
       };
-      if (isAdmin && !orgForm.name) {
+      if (editingOrgId) {
+        await organizationService.updateOrganization(editingOrgId, payload);
+      } else if (isAdmin || user?.role === "citizen") {
         await organizationService.createOrganizationAdmin(payload);
       } else {
         await organizationService.upsertMyOrganization(payload);
       }
       toast.success("Organization profile saved!");
       setModalOpen(false);
-      loadOrganizations();
+      void loadOrganizations();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Could not save organization profile.");
+      toast.error(getApiErrorMessage(err, "Could not save organization profile."));
     } finally {
       setSaving(false);
     }
@@ -131,7 +243,6 @@ export default function OrganizationDirectoryPage() {
 
   return (
     <DashboardLayout title="Organization Directory">
-      {/* Header Banner */}
       <div className="glass p-6 mb-6 bg-gradient-to-r from-cyan-500/15 via-primary-500/10 to-emerald-500/10 border-cyan-500/25">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
@@ -139,9 +250,9 @@ export default function OrganizationDirectoryPage() {
               <Building2 size={24} />
             </div>
             <div>
-              <h2 className="text-xl font-bold text-white">Participating Universities & Industry Directory</h2>
+              <h2 className="text-xl font-bold text-white">Participating Universities &amp; Industry Directory</h2>
               <p className="text-xs text-white/60 mt-0.5">
-                Discover verified HEIs, R&amp;D centres, startups, MSMEs, CSR bodies, and institutional partners across Jharkhand.
+                Discover verified HEIs, Startups, MSMEs, CSR bodies, NGOs, and Govt Departments across Jharkhand.
               </p>
             </div>
           </div>
@@ -149,11 +260,11 @@ export default function OrganizationDirectoryPage() {
           {canManageOrg && (
             <button
               type="button"
-              onClick={handleOpenProfileModal}
+              onClick={() => void handleOpenProfileModal()}
               className="btn-primary text-sm shrink-0"
             >
-              {isAdmin ? <Plus size={16} /> : <Edit3 size={16} />}
-              {isAdmin ? "Register Organization" : "Update My Organization"}
+              {isAdmin || user?.role === "citizen" ? <Plus size={16} /> : <Edit3 size={16} />}
+              {isAdmin || user?.role === "citizen" ? "Register Organization" : "Update My Organization"}
             </button>
           )}
         </div>
@@ -202,9 +313,22 @@ export default function OrganizationDirectoryPage() {
         </label>
       </div>
 
-      {/* Directory Grid */}
+      {errorMsg && (
+        <div className="glass p-4 mb-6 border-red-500/30 bg-red-500/10 flex items-center justify-between gap-3 text-sm text-red-300">
+          <span className="inline-flex items-center gap-2">
+            <AlertCircle size={16} /> {errorMsg}
+          </span>
+          <button type="button" onClick={() => void loadOrganizations()} className="btn-ghost text-xs px-3 py-1.5">
+            <RefreshCw size={13} /> Retry
+          </button>
+        </div>
+      )}
+
       {loading ? (
-        <div className="glass p-12 text-center text-white/50 text-sm">Loading organizations...</div>
+        <div className="glass p-12 flex flex-col items-center justify-center gap-3 text-white/50 text-sm">
+          <div className="w-7 h-7 border-2 border-cyan-500 border-t-transparent rounded-full animate-spin" />
+          Loading organizations...
+        </div>
       ) : organizations.length === 0 ? (
         <div className="glass p-12 text-center text-white/40 text-sm">
           No organizations found matching your filters.
@@ -218,17 +342,13 @@ export default function OrganizationDirectoryPage() {
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="badge bg-cyan-500/20 text-cyan-300 text-[11px]">
-                    {org.orgType}
-                  </span>
+                  <span className="badge bg-cyan-500/20 text-cyan-300 text-[11px]">{org.orgType}</span>
                   {org.isVerified ? (
                     <span className="badge bg-emerald-500/20 text-emerald-300 text-[11px] gap-1">
                       <CheckCircle2 size={12} /> Verified
                     </span>
                   ) : (
-                    <span className="badge bg-amber-500/20 text-amber-300 text-[11px]">
-                      Pending Verification
-                    </span>
+                    <span className="badge bg-amber-500/20 text-amber-300 text-[11px]">Pending Verification</span>
                   )}
                 </div>
 
@@ -241,9 +361,7 @@ export default function OrganizationDirectoryPage() {
                 </div>
 
                 {org.description && (
-                  <p className="text-xs text-white/65 line-clamp-3 leading-relaxed">
-                    {org.description}
-                  </p>
+                  <p className="text-xs text-white/65 line-clamp-3 leading-relaxed">{org.description}</p>
                 )}
 
                 {org.domains?.length > 0 && (
@@ -261,7 +379,7 @@ export default function OrganizationDirectoryPage() {
 
                 {org.capabilities?.length > 0 && (
                   <div>
-                    <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Capabilities & Labs</p>
+                    <p className="text-[10px] uppercase tracking-wider text-white/40 mb-1">Capabilities &amp; Labs</p>
                     <div className="flex flex-wrap gap-1">
                       {org.capabilities.map((c, i) => (
                         <span key={i} className="px-2 py-0.5 rounded-md bg-white/5 text-white/75 text-[11px]">
@@ -278,33 +396,56 @@ export default function OrganizationDirectoryPage() {
                   <Briefcase size={13} className="text-emerald-400" />
                   <strong className="text-white">{org.activeOffersCount || 0}</strong> active offers
                 </span>
-                {org.website && (
-                  <a
-                    href={org.website.startsWith("http") ? org.website : `https://${org.website}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1"
+                <div className="flex items-center gap-2">
+                  {org.website && (
+                    <a
+                      href={org.website.startsWith("http") ? org.website : `https://${org.website}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-cyan-400 hover:text-cyan-300 inline-flex items-center gap-1"
+                    >
+                      <Globe size={13} /> Site
+                    </a>
+                  )}
+                  {(isAdmin || (user?.id && org.ownerUserId === user.id)) && (
+                    <button
+                      type="button"
+                      onClick={() => handleEditOrganizationCard(org)}
+                      className="btn-ghost text-xs px-2.5 py-1"
+                    >
+                      <Edit3 size={13} /> Edit
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenDetails(org)}
+                    className="btn-ghost text-xs px-2.5 py-1"
                   >
-                    <Globe size={13} /> Website
-                  </a>
-                )}
+                    <Eye size={13} /> View
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Upsert Modal */}
+      <OrganizationDetailsModal organization={selectedOrg} onClose={() => setSelectedOrg(null)} />
+
+      {/* Upsert / Register Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
           <div className="w-full max-w-lg glass bg-dark-800 p-6 sm:p-8 relative my-8 border-cyan-500/30">
             <button
+              type="button"
               onClick={() => setModalOpen(false)}
               className="absolute top-5 right-5 text-white/50 hover:text-white"
             >
               <X size={20} />
             </button>
-            <h3 className="text-lg font-bold text-white mb-4">Organization Directory Profile</h3>
+            <h3 className="text-lg font-bold text-white mb-4">
+              {editingOrgId ? "Update Organization Profile" : "Register Organization"}
+            </h3>
             <form onSubmit={handleSaveOrg} className="space-y-3.5">
               <div>
                 <label className="label">Organization Name *</label>
@@ -323,7 +464,7 @@ export default function OrganizationDirectoryPage() {
                   <select
                     className="input"
                     value={orgForm.orgType}
-                    onChange={(e) => setOrgForm({ ...orgForm, orgType: e.target.value })}
+                    onChange={(e) => setOrgForm({ ...orgForm, orgType: e.target.value as OrganizationType })}
                   >
                     {ORG_TYPES.filter((t) => t.value).map((t) => (
                       <option key={t.value} value={t.value}>{t.label}</option>
@@ -340,6 +481,17 @@ export default function OrganizationDirectoryPage() {
                     required
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="label">Address</label>
+                <input
+                  type="text"
+                  className="input"
+                  placeholder="Campus / office street address"
+                  value={orgForm.address}
+                  onChange={(e) => setOrgForm({ ...orgForm, address: e.target.value })}
+                />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
