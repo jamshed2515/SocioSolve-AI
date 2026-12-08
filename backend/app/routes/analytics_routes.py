@@ -42,15 +42,30 @@ async def get_analytics_overview(
 
 @router.get(
     "/export",
-    summary="Export filtered analytics summary report as CSV",
+    summary="Export filtered analytics & impact report (CSV or PDF)",
 )
 async def export_analytics_report(
+    format: str = Query("csv", pattern="^(csv|pdf)$", description="Export format: csv or pdf"),
     district: Optional[str] = Query(None),
     category: Optional[str] = Query(None),
     date_from: Optional[str] = Query(None),
     date_to: Optional[str] = Query(None),
     _: dict = Depends(require_role(*ANALYTICS_VIEWERS)),
 ):
+    if format == "pdf":
+        pdf_bytes = await analytics_service.export_analytics_pdf(
+            district=district,
+            category=category,
+            date_from=date_from,
+            date_to=date_to,
+        )
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="sociosolve-analytics-report.pdf"'
+            },
+        )
     csv_text = await analytics_service.export_analytics_csv(
         district=district,
         category=category,
@@ -62,6 +77,32 @@ async def export_analytics_report(
         media_type="text/csv",
         headers={
             "Content-Disposition": 'attachment; filename="sociosolve-analytics-report.csv"'
+        },
+    )
+
+
+@router.get(
+    "/export/pdf",
+    summary="Export filtered analytics & impact report directly as PDF",
+)
+async def export_analytics_pdf_report(
+    district: Optional[str] = Query(None),
+    category: Optional[str] = Query(None),
+    date_from: Optional[str] = Query(None),
+    date_to: Optional[str] = Query(None),
+    _: dict = Depends(require_role(*ANALYTICS_VIEWERS)),
+):
+    pdf_bytes = await analytics_service.export_analytics_pdf(
+        district=district,
+        category=category,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": 'attachment; filename="sociosolve-analytics-report.pdf"'
         },
     )
 
@@ -95,3 +136,28 @@ async def create_impact_record(
     current_user: dict = Depends(require_role(*ANALYTICS_VIEWERS)),
 ):
     return await analytics_service.create_impact_record(payload, current_user)
+
+
+@router.get(
+    "/impact-records/{record_id}",
+    response_model=ImpactRecordResponse,
+    summary="Get details of a single Impact / IP record",
+)
+async def get_impact_record_details(
+    record_id: str,
+    _: dict = Depends(require_role(*ANALYTICS_VIEWERS)),
+):
+    return await analytics_service.get_impact_record_by_id(record_id)
+
+
+@router.patch(
+    "/impact-records/{record_id}/verify",
+    response_model=ImpactRecordResponse,
+    summary="Verify or unverify an Impact / IP record (Admin)",
+)
+async def verify_impact_record(
+    record_id: str,
+    verified: bool = Query(True),
+    _: dict = Depends(require_role(UserRole.ADMIN)),
+):
+    return await analytics_service.verify_impact_record(record_id, verified)

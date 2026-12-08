@@ -19,6 +19,18 @@ class CreateOpportunityRequest(BaseModel):
     maxTeams: int = Field(default=3, ge=1, le=50, description="Maximum number of teams that can be accepted")
 
 
+class UpdateOpportunityRequest(BaseModel):
+    title: Optional[str] = Field(default=None, min_length=5, max_length=150)
+    description: Optional[str] = Field(default=None, min_length=20, max_length=3000)
+    type: Optional[OpportunityType] = None
+    targetCategories: Optional[List[str]] = Field(default=None, min_length=1)
+    resourcesOffered: Optional[List[str]] = Field(default=None, min_length=1)
+    grantAmount: Optional[float] = Field(default=None, ge=0.0, le=100000000.0)
+    district: Optional[str] = Field(default=None, max_length=100)
+    deadline: Optional[str] = Field(default=None, max_length=50)
+    maxTeams: Optional[int] = Field(default=None, ge=1, le=50)
+
+
 class OpportunityStatusUpdateRequest(BaseModel):
     status: OpportunityStatus = Field(..., description="Active, Allocated, or Closed")
 

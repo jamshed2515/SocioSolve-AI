@@ -1,7 +1,12 @@
-import { useState } from "react";
+import { useState, useEffect, type FormEvent, type KeyboardEvent } from "react";
 import { X, Plus, Sparkles, Building2, Layers, Gift, MapPin, DollarSign, Calendar } from "lucide-react";
 import toast from "react-hot-toast";
-import partnershipService from "../../services/partnershipService";
+import partnershipService from "../services/partnershipService";
+import {
+  getApiErrorMessage,
+  type OpportunityType,
+  type PartnershipOpportunity,
+} from "../types";
 
 const DEFAULT_CATEGORIES = [
   "Healthcare",
@@ -14,7 +19,7 @@ const DEFAULT_CATEGORIES = [
   "Other",
 ];
 
-const OFFER_TYPES = [
+const OFFER_TYPES: OpportunityType[] = [
   "Mentorship",
   "Seed Funding",
   "Funding",
@@ -24,30 +29,67 @@ const OFFER_TYPES = [
   "Internship",
 ];
 
-export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
+interface CreateOpportunityModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSaved?: (opportunity: PartnershipOpportunity) => void;
+  editingOpportunity?: PartnershipOpportunity | null;
+}
+
+export default function CreateOpportunityModal({
+  isOpen,
+  onClose,
+  onSaved,
+  editingOpportunity = null,
+}: CreateOpportunityModalProps) {
+  const isEditMode = Boolean(editingOpportunity);
   const [loading, setLoading] = useState(false);
   const [title, setTitle] = useState("");
-  const [type, setType] = useState("Mentorship");
+  const [type, setType] = useState<OpportunityType>("Mentorship");
   const [description, setDescription] = useState("");
-  const [maxTeams, setMaxTeams] = useState(3);
+  const [maxTeams, setMaxTeams] = useState("3");
   const [grantAmount, setGrantAmount] = useState("");
   const [district, setDistrict] = useState("Ranchi");
   const [deadline, setDeadline] = useState("");
-  const [categories, setCategories] = useState(["Environment & Water"]);
+  const [categories, setCategories] = useState<string[]>(["Environment & Water"]);
   const [newCategory, setNewCategory] = useState("");
-  const [resources, setResources] = useState([]);
+  const [resources, setResources] = useState<string[]>([]);
   const [newResource, setNewResource] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (editingOpportunity) {
+      setTitle(editingOpportunity.title || "");
+      setType(editingOpportunity.type || "Mentorship");
+      setDescription(editingOpportunity.description || "");
+      setMaxTeams(String(editingOpportunity.maxTeams || 3));
+      setGrantAmount(editingOpportunity.grantAmount ? String(editingOpportunity.grantAmount) : "");
+      setDistrict(editingOpportunity.district || "");
+      setDeadline(editingOpportunity.deadline || "");
+      setCategories(editingOpportunity.targetCategories?.length ? editingOpportunity.targetCategories : ["Environment & Water"]);
+      setResources(editingOpportunity.resourcesOffered || []);
+    } else {
+      setTitle("");
+      setType("Mentorship");
+      setDescription("");
+      setMaxTeams("3");
+      setGrantAmount("");
+      setDistrict("Ranchi");
+      setDeadline("");
+      setCategories(["Environment & Water"]);
+      setResources([]);
+    }
+  }, [isOpen, editingOpportunity]);
 
   if (!isOpen) return null;
 
-  const toggleCategory = (cat) => {
+  const toggleCategory = (cat: string) => {
     setCategories((prev) =>
       prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
     );
   };
 
-  const handleAddCustomCategory = (e) => {
-    e.preventDefault();
+  const handleAddCustomCategory = () => {
     const trimmed = newCategory.trim();
     if (trimmed && !categories.includes(trimmed)) {
       setCategories((prev) => [...prev, trimmed]);
@@ -55,8 +97,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
     }
   };
 
-  const handleAddResource = (e) => {
-    e.preventDefault();
+  const handleAddResource = () => {
     const trimmed = newResource.trim();
     if (trimmed && !resources.includes(trimmed)) {
       setResources((prev) => [...prev, trimmed]);
@@ -64,41 +105,93 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
     }
   };
 
-  const handleRemoveResource = (index) => {
+  const handleResourceKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      handleAddResource();
+    }
+  };
+
+  const handleRemoveResource = (index: number) => {
     setResources((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (title.trim().length < 5) return toast.error("Title must be at least 5 characters.");
-    if (description.trim().length < 20) return toast.error("Description must be at least 20 characters.");
-    if (categories.length === 0) return toast.error("Select at least one target category.");
-    if (resources.length === 0) return toast.error("Specify at least one resource offered.");
+    const cleanTitle = title.trim();
+    const cleanDesc = description.trim();
+    const cleanDistrict = district.trim();
+    const cleanDeadline = deadline.trim();
+
+    if (cleanTitle.length < 5 || cleanTitle.length > 150) {
+      toast.error("Title must be between 5 and 150 characters.");
+      return;
+    }
+    if (cleanDesc.length < 20 || cleanDesc.length > 3000) {
+      toast.error("Description must be between 20 and 3000 characters.");
+      return;
+    }
+    if (categories.length === 0) {
+      toast.error("Select at least one target category.");
+      return;
+    }
+    if (resources.length === 0) {
+      toast.error("Specify at least one resource offered.");
+      return;
+    }
+    if (cleanDistrict.length > 100) {
+      toast.error("District must be 100 characters or fewer.");
+      return;
+    }
+    if (cleanDeadline.length > 50) {
+      toast.error("Deadline must be 50 characters or fewer.");
+      return;
+    }
+
+    const parsedMaxTeams = Number(maxTeams);
+    if (!Number.isInteger(parsedMaxTeams) || parsedMaxTeams < 1 || parsedMaxTeams > 50) {
+      toast.error("Max teams capacity must be a whole number between 1 and 50.");
+      return;
+    }
+
+    const parsedGrant = grantAmount.trim() === "" ? 0 : Number(grantAmount);
+    if (!Number.isFinite(parsedGrant) || parsedGrant < 0 || parsedGrant > 100000000) {
+      toast.error("Grant amount must be between ₹0 and ₹10,00,00,000.");
+      return;
+    }
+
+    if (editingOpportunity && parsedMaxTeams < (editingOpportunity.acceptedTeamsCount || 0)) {
+      toast.error(`Max teams cannot be less than accepted teams (${editingOpportunity.acceptedTeamsCount}).`);
+      return;
+    }
 
     setLoading(true);
     try {
       const payload = {
-        title: title.trim(),
+        title: cleanTitle,
         type,
-        description: description.trim(),
+        description: cleanDesc,
         targetCategories: categories,
         resourcesOffered: resources,
-        grantAmount: parseFloat(grantAmount) || 0,
-        district: district.trim() || null,
-        deadline: deadline.trim() || null,
-        maxTeams: parseInt(maxTeams, 10) || 3,
+        grantAmount: parsedGrant,
+        district: cleanDistrict || null,
+        deadline: cleanDeadline || null,
+        maxTeams: parsedMaxTeams,
       };
 
-      const res = await partnershipService.createOpportunity(payload);
-      toast.success("Partnership opportunity published successfully!");
-      setTitle("");
-      setDescription("");
-      setResources([]);
-      setGrantAmount("");
-      if (onCreated) onCreated(res.data);
+      const res = editingOpportunity
+        ? await partnershipService.updateOpportunity(editingOpportunity.id, payload)
+        : await partnershipService.createOpportunity(payload);
+
+      toast.success(
+        isEditMode
+          ? "Partnership opportunity updated!"
+          : "Partnership opportunity published successfully!"
+      );
+      if (onSaved) onSaved(res.data);
       onClose();
     } catch (err) {
-      toast.error(err?.response?.data?.detail || "Failed to create opportunity.");
+      toast.error(getApiErrorMessage(err, "Failed to save partnership opportunity."));
     } finally {
       setLoading(false);
     }
@@ -108,6 +201,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm overflow-y-auto">
       <div className="w-full max-w-2xl glass bg-dark-800 p-6 sm:p-8 relative my-8 border-emerald-500/30">
         <button
+          type="button"
           onClick={onClose}
           className="absolute top-5 right-5 text-white/50 hover:text-white transition"
           aria-label="Close modal"
@@ -120,8 +214,12 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
             <Sparkles size={20} />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-white">Create Partnership Opportunity</h2>
-            <p className="text-xs text-white/50">Offer mentorship, seed grants, lab infrastructure, or pilot sites to student teams</p>
+            <h2 className="text-xl font-bold text-white">
+              {isEditMode ? "Edit Partnership Opportunity" : "Publish Resource Offer"}
+            </h2>
+            <p className="text-xs text-white/50">
+              Offer mentorship, seed funding, datasets, lab equipment, or pilot sites to student teams
+            </p>
           </div>
         </div>
 
@@ -143,7 +241,11 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
               <label className="label flex items-center gap-1.5">
                 <Building2 size={14} className="text-emerald-400" /> Offer Type *
               </label>
-              <select className="input" value={type} onChange={(e) => setType(e.target.value)}>
+              <select
+                className="input"
+                value={type}
+                onChange={(e) => setType(e.target.value as OpportunityType)}
+              >
                 {OFFER_TYPES.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
@@ -153,7 +255,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
               <label className="label">Max Teams Allowed *</label>
               <input
                 type="number"
-                min={1}
+                min={editingOpportunity?.acceptedTeamsCount || 1}
                 max={50}
                 className="input"
                 value={maxTeams}
@@ -185,7 +287,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
               <input
                 type="text"
                 className="input"
-                placeholder="e.g. Ranchi, Dhanbad, All Jharkhand"
+                placeholder="e.g. Ranchi, Dhanbad"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
               />
@@ -204,11 +306,11 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
           </div>
 
           <div>
-            <label className="label">Description & Eligibility *</label>
+            <label className="label">Funding, Mentorship &amp; Eligibility Details *</label>
             <textarea
               rows={3}
               className="input resize-none"
-              placeholder="Explain what student teams will gain, milestone expectations, and required focus areas..."
+              placeholder="Explain mentorship hours, seed funding milestones, lab access, or dataset availability..."
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               required
@@ -267,7 +369,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
                 placeholder="e.g. Cloud Credits, Weekly Mentor Hours, IoT Lab Access"
                 value={newResource}
                 onChange={(e) => setNewResource(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleAddResource(e)}
+                onKeyDown={handleResourceKeyDown}
               />
               <button
                 type="button"
@@ -280,10 +382,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
             {resources.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {resources.map((res, idx) => (
-                  <span
-                    key={idx}
-                    className="badge bg-white/10 text-white/90 gap-1.5 pr-2"
-                  >
+                  <span key={idx} className="badge bg-white/10 text-white/90 gap-1.5 pr-2">
                     {res}
                     <button
                       type="button"
@@ -299,12 +398,7 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
           </div>
 
           <div className="flex justify-end gap-3 pt-4 border-t border-white/10">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="btn-ghost text-sm"
-            >
+            <button type="button" onClick={onClose} disabled={loading} className="btn-ghost text-sm">
               Cancel
             </button>
             <button
@@ -312,7 +406,11 @@ export default function CreateOpportunityModal({ isOpen, onClose, onCreated }) {
               disabled={loading}
               className="btn-primary text-sm bg-emerald-600 hover:bg-emerald-500"
             >
-              {loading ? "Publishing..." : "Publish Opportunity"}
+              {loading
+                ? "Saving..."
+                : isEditMode
+                ? "Save Changes"
+                : "Publish Opportunity"}
             </button>
           </div>
         </form>

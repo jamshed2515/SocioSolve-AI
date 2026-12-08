@@ -9,6 +9,7 @@ from app.middleware.auth_middleware import get_current_user, require_role
 from app.models.user import UserRole
 from app.schemas.partnership_schema import (
     CreateOpportunityRequest,
+    UpdateOpportunityRequest,
     OpportunityStatusUpdateRequest,
     OpportunityResponse,
     OpportunityListResponse,
@@ -118,6 +119,24 @@ async def get_opportunity(
     return await partnership_service.get_opportunity_by_id(
         opportunity_id=opportunity_id,
         include_suspended=is_admin,
+    )
+
+
+@router.put(
+    "/{opportunity_id}",
+    response_model=OpportunityResponse,
+    summary="Update partnership opportunity details (Industry Partner owner)",
+)
+async def update_opportunity(
+    opportunity_id: str,
+    payload: UpdateOpportunityRequest,
+    current_user: dict = Depends(require_role(UserRole.INDUSTRY)),
+):
+    """Industry partner updates their opportunity description, resources, grant amount, or capacity."""
+    return await partnership_service.update_opportunity(
+        opportunity_id=opportunity_id,
+        industry_user_id=str(current_user["_id"]),
+        payload=payload,
     )
 
 
