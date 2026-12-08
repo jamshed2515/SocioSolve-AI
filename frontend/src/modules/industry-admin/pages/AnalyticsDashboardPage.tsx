@@ -66,6 +66,7 @@ export default function AnalyticsDashboardPage() {
   const [category, setCategory] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [impactTypeFilter, setImpactTypeFilter] = useState<string>("all");
 
   const loadAnalytics = useCallback(async () => {
     if (dateFrom && dateTo && dateFrom > dateTo) {
@@ -217,66 +218,87 @@ export default function AnalyticsDashboardPage() {
       </div>
 
       {/* Filters */}
-      <div className="glass p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end print:hidden">
-        <div>
-          <label className="label text-xs flex items-center gap-1">
-            <Filter size={12} /> District
-          </label>
-          <input
-            type="text"
-            className="input py-2 text-sm"
-            placeholder="e.g. Ranchi, Dhanbad..."
-            value={district}
-            onChange={(e) => setDistrict(e.target.value)}
-          />
-        </div>
+      <div className="glass p-4 mb-4 space-y-3 print:hidden">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+          <div>
+            <label className="label text-xs flex items-center gap-1">
+              <Filter size={12} /> District
+            </label>
+            <input
+              type="text"
+              className="input py-2 text-sm"
+              placeholder="e.g. Ranchi, Dhanbad..."
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+            />
+          </div>
 
-        <div>
-          <label className="label text-xs">Sector / Category</label>
-          <select
-            className="input py-2 text-sm"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
+          <div>
+            <label className="label text-xs">Sector / Category</label>
+            <select
+              className="input py-2 text-sm"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">All Sectors</option>
+              {CATEGORIES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="label text-xs">Date From</label>
+            <input
+              type="date"
+              className="input py-2 text-sm"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="label text-xs">Date To</label>
+            <input
+              type="date"
+              className="input py-2 text-sm"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setDistrict("");
+              setCategory("");
+              setDateFrom("");
+              setDateTo("");
+            }}
+            className="btn-ghost py-2 text-xs h-[42px]"
           >
-            <option value="">All Sectors</option>
-            {CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
+            Reset Filters
+          </button>
         </div>
 
-        <div>
-          <label className="label text-xs">Date From</label>
-          <input
-            type="date"
-            className="input py-2 text-sm"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-          />
+        {/* One-Click District & Sector Filter Chips */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/10">
+          <span className="text-[11px] text-white/45 mr-1">Quick Jharkhand Focus:</span>
+          {["", "Ranchi", "Bokaro", "Dhanbad", "Jamshedpur"].map((d) => (
+            <button
+              key={d || "all-dist"}
+              type="button"
+              onClick={() => setDistrict(d)}
+              className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
+                district === d
+                  ? "bg-primary-500 text-white"
+                  : "bg-white/5 text-white/65 hover:text-white hover:bg-white/10"
+              }`}
+            >
+              {d || "All Districts"}
+            </button>
+          ))}
         </div>
-
-        <div>
-          <label className="label text-xs">Date To</label>
-          <input
-            type="date"
-            className="input py-2 text-sm"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setDistrict("");
-            setCategory("");
-            setDateFrom("");
-            setDateTo("");
-          }}
-          className="btn-ghost py-2 text-xs h-[42px]"
-        >
-          Reset Filters
-        </button>
       </div>
 
       {errorMsg && (
@@ -464,30 +486,54 @@ export default function AnalyticsDashboardPage() {
           </div>
 
           <div className="glass p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h3 className="text-base font-semibold text-white flex items-center gap-2">
-                  <Rocket size={18} className="text-emerald-400" /> Verified Impact, Patent &amp; Startup Ledger
+                  <Rocket size={18} className="text-emerald-400" /> Verified Impact, Patent &amp; Startup Ledger ({impactRecords.length})
                 </h3>
                 <p className="text-xs text-white/45">Recorded field deployments, IP filings, and student ventures</p>
               </div>
-              <button
-                type="button"
-                onClick={() => setImpactModalOpen(true)}
-                className="btn-ghost text-xs px-3 py-1.5 print:hidden"
-              >
-                <Plus size={14} /> Add Record
-              </button>
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
+                {[
+                  { id: "all", label: "All Records" },
+                  { id: "patent_ip", label: "Patents / IP" },
+                  { id: "startup_incubated", label: "Startups" },
+                  { id: "pilot_deployed", label: "Field Pilots" },
+                  { id: "community_beneficiary", label: "Community" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setImpactTypeFilter(opt.id)}
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition ${
+                      impactTypeFilter === opt.id
+                        ? "bg-emerald-500 text-white"
+                        : "bg-white/5 text-white/60 hover:text-white hover:bg-white/10"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setImpactModalOpen(true)}
+                  className="btn-ghost text-xs px-3 py-1.5"
+                >
+                  <Plus size={14} /> Add Record
+                </button>
+              </div>
             </div>
 
-            {impactRecords.length === 0 ? (
+            {impactRecords.filter((r) => impactTypeFilter === "all" || r.recordType === impactTypeFilter).length === 0 ? (
               <div className="text-center py-8 text-white/40 text-sm">
                 <CheckCircle2 className="mx-auto mb-2 text-emerald-400/60" size={26} />
-                No impact records logged yet. Click &ldquo;Log Impact / IP&rdquo; to record one.
+                No impact records match this category yet. Click &ldquo;Log Impact / IP&rdquo; to record one.
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {impactRecords.map((rec) => {
+                {impactRecords
+                  .filter((r) => impactTypeFilter === "all" || r.recordType === impactTypeFilter)
+                  .map((rec) => {
                   const meta = IMPACT_LABELS[rec.recordType] || IMPACT_LABELS.pilot_deployed;
                   return (
                     <div key={rec.id} className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">

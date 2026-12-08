@@ -459,6 +459,22 @@ export default function IndustryDashboard() {
                 <span>Total Pledged Grants</span>
                 <span className="text-white font-semibold">₹{totalPledgedGrant.toLocaleString("en-IN")}</span>
               </div>
+              {totalTeamCapacity > 0 && (
+                <div className="pt-2 border-t border-white/10">
+                  <div className="flex items-center justify-between text-[11px] mb-1.5">
+                    <span className="text-white/55">Slot Utilization</span>
+                    <span className="text-emerald-300 font-semibold">
+                      {Math.round((totalAcceptedTeams / totalTeamCapacity) * 100)}% ({totalAcceptedTeams}/{totalTeamCapacity})
+                    </span>
+                  </div>
+                  <div className="h-2 bg-dark-900 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 rounded-full transition-all duration-500"
+                      style={{ width: `${Math.min(100, Math.round((totalAcceptedTeams / totalTeamCapacity) * 100))}%` }}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
           <Link

@@ -56,6 +56,16 @@ const CATEGORIES = [
   "Other",
 ];
 
+const OFFER_TYPE_BADGE: Record<string, string> = {
+  Mentorship: "bg-blue-500/20 text-blue-300 border border-blue-500/30",
+  "Seed Funding": "bg-amber-500/20 text-amber-300 border border-amber-500/30",
+  Funding: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
+  Dataset: "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30",
+  "Lab Infrastructure": "bg-violet-500/20 text-violet-300 border border-violet-500/30",
+  "Pilot Deployment": "bg-rose-500/20 text-rose-300 border border-rose-500/30",
+  Internship: "bg-teal-500/20 text-teal-300 border border-teal-500/30",
+};
+
 type HubTab = "explore" | "my-applications" | "my-offers" | "incoming";
 
 export default function PartnershipsHubPage() {
@@ -164,10 +174,14 @@ export default function PartnershipsHubPage() {
   };
 
   const appliedMap = new Map(myApps.map((a) => [a.partnershipId, a]));
+  const totalGrantPool = opportunities.reduce((sum, o) => sum + (o.grantAmount || 0), 0);
+  const totalSlotsCapacity = opportunities.reduce((sum, o) => sum + (o.maxTeams || 0), 0);
+  const totalSlotsFilled = opportunities.reduce((sum, o) => sum + (o.acceptedTeamsCount || 0), 0);
+  const uniqueOrgsCount = new Set(opportunities.map((o) => o.organizationName)).size;
 
   return (
     <DashboardLayout title="Industry Partnerships Hub">
-      <div className="glass p-6 mb-6 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-primary-500/10 border-emerald-500/25">
+      <div className="glass p-6 mb-5 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-primary-500/10 border-emerald-500/25">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
@@ -195,6 +209,38 @@ export default function PartnershipsHubPage() {
               <Plus size={16} /> Publish Resource Offer
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Live Summary Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        <div className="glass p-3.5 border border-emerald-500/20 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] text-white/55">Matching Offers</p>
+            <p className="text-lg font-bold text-white tabular-nums">{opportunities.length}</p>
+          </div>
+          <span className="badge bg-emerald-500/15 text-emerald-300 text-[10px]">Live Hub</span>
+        </div>
+        <div className="glass p-3.5 border border-amber-500/20 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] text-white/55">Grant Pool Visible</p>
+            <p className="text-lg font-bold text-amber-300 tabular-nums">₹{totalGrantPool.toLocaleString("en-IN")}</p>
+          </div>
+          <DollarSign size={18} className="text-amber-400/70" />
+        </div>
+        <div className="glass p-3.5 border border-cyan-500/20 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] text-white/55">Team Slots Filled</p>
+            <p className="text-lg font-bold text-cyan-300 tabular-nums">{totalSlotsFilled} / {totalSlotsCapacity}</p>
+          </div>
+          <Users size={18} className="text-cyan-400/70" />
+        </div>
+        <div className="glass p-3.5 border border-violet-500/20 flex items-center justify-between">
+          <div>
+            <p className="text-[11px] text-white/55">Sponsoring Orgs</p>
+            <p className="text-lg font-bold text-violet-300 tabular-nums">{uniqueOrgsCount}</p>
+          </div>
+          <Building2 size={18} className="text-violet-400/70" />
         </div>
       </div>
 
@@ -335,11 +381,13 @@ export default function PartnershipsHubPage() {
                 return (
                   <div
                     key={opp.id}
-                    className="glass p-5 flex flex-col justify-between border border-white/10 hover:border-emerald-500/30 transition"
+                    className="glass p-5 flex flex-col justify-between border border-white/10 hover:border-emerald-500/40 hover:-translate-y-0.5 transition-all duration-200"
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="badge bg-emerald-500/20 text-emerald-300 text-[11px]">{opp.type}</span>
+                        <span className={`badge text-[11px] ${OFFER_TYPE_BADGE[opp.type] || "bg-emerald-500/20 text-emerald-300"}`}>
+                          {opp.type}
+                        </span>
                         <span
                           className={`badge text-[11px] ${
                             opp.status === "Active" ? "bg-cyan-500/20 text-cyan-300" : "bg-white/10 text-white/50"

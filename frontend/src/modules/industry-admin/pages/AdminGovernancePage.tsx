@@ -203,6 +203,49 @@ export default function AdminGovernancePage() {
         </div>
       </div>
 
+      {/* Quick Governance Overview Row */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+        <button
+          type="button"
+          onClick={() => setTab("users")}
+          className="glass p-3.5 border border-rose-500/20 hover:border-rose-500/45 text-left transition"
+        >
+          <p className="text-[11px] text-white/55">Pending Partner Approvals</p>
+          <p className="text-lg font-bold text-rose-300 tabular-nums mt-0.5">
+            {users.filter((u) => ["university", "industry"].includes(u.role) && u.approvalStatus === "pending").length}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("organizations")}
+          className="glass p-3.5 border border-cyan-500/20 hover:border-cyan-500/45 text-left transition"
+        >
+          <p className="text-[11px] text-white/55">Unverified Orgs in Directory</p>
+          <p className="text-lg font-bold text-cyan-300 tabular-nums mt-0.5">
+            {orgs.filter((o) => !o.isVerified).length}
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("partnerships")}
+          className="glass p-3.5 border border-emerald-500/20 hover:border-emerald-500/45 text-left transition"
+        >
+          <p className="text-[11px] text-white/55">Active / Moderated Offers</p>
+          <p className="text-lg font-bold text-emerald-300 tabular-nums mt-0.5">
+            {partnerships.filter((p) => p.status === "Active").length}{" "}
+            <span className="text-xs font-normal text-white/45">/ {partnerships.length} total</span>
+          </p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("challenges")}
+          className="glass p-3.5 border border-blue-500/20 hover:border-blue-500/45 text-left transition"
+        >
+          <p className="text-[11px] text-white/55">Submitted Challenge Queue</p>
+          <p className="text-lg font-bold text-blue-300 tabular-nums mt-0.5">{challenges.length}</p>
+        </button>
+      </div>
+
       {/* Tabs */}
       <div className="flex flex-wrap gap-2 mb-6">
         <button

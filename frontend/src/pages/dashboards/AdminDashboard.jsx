@@ -206,7 +206,7 @@ export default function AdminDashboard() {
       )}
 
       {/* Comprehensive KPI Cards: Users, Organizations, Pending Verifications, Partnerships, Applications, Impact */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4 mb-5">
         <StatCard
           label="Total Users"
           value={loadingAnalytics ? "..." : (kpis.totalUsers ?? 0)}
@@ -261,6 +261,27 @@ export default function AdminDashboard() {
           bgClass="bg-rose-500/10"
           onClick={() => navigate("/analytics")}
         />
+      </div>
+
+      {/* Quick Module 6 Shortcuts */}
+      <div className="glass p-3.5 mb-6 flex flex-wrap items-center justify-between gap-2 border border-white/10">
+        <span className="text-xs font-medium text-white/60 px-1">
+          Module 6 Governance &amp; Reporting Workspace:
+        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/organizations" className="btn-ghost text-xs px-3 py-1.5">
+            <Building2 size={13} className="text-cyan-400" /> Organization Directory
+          </Link>
+          <Link to="/partnerships" className="btn-ghost text-xs px-3 py-1.5">
+            <HandshakeIcon size={13} className="text-emerald-400" /> Partnerships Hub
+          </Link>
+          <Link to="/admin/governance" className="btn-ghost text-xs px-3 py-1.5">
+            <Shield size={13} className="text-rose-400" /> Governance Console
+          </Link>
+          <Link to="/analytics" className="btn-ghost text-xs px-3 py-1.5">
+            <BarChart3 size={13} className="text-primary-400" /> Analytics &amp; Exports
+          </Link>
+        </div>
       </div>
 
       {/* Role Distribution & Impact Analytics Snapshot */}

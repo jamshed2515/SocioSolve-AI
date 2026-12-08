@@ -38,6 +38,16 @@ const ORG_TYPES: { value: string; label: string }[] = [
   { value: "NGO", label: "NGO / Community Org" },
 ];
 
+const ORG_TYPE_BADGE: Record<string, string> = {
+  HEI: "bg-cyan-500/20 text-cyan-300 border border-cyan-500/30",
+  INDUSTRY: "bg-blue-500/20 text-blue-300 border border-blue-500/30",
+  STARTUP: "bg-violet-500/20 text-violet-300 border border-violet-500/30",
+  MSME: "bg-amber-500/20 text-amber-300 border border-amber-500/30",
+  CSR: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30",
+  GOV_DEPT: "bg-rose-500/20 text-rose-300 border border-rose-500/30",
+  NGO: "bg-teal-500/20 text-teal-300 border border-teal-500/30",
+};
+
 export default function OrganizationDirectoryPage() {
   const { user } = useAuth() as { user: AuthUserLite | null };
   const canManageOrg = ["university", "industry", "admin", "citizen"].includes(user?.role || "");
@@ -270,6 +280,49 @@ export default function OrganizationDirectoryPage() {
         </div>
       </div>
 
+      {/* Quick Category Pills & Status Summary */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {ORG_TYPES.map((t) => {
+            const active = orgType === t.value;
+            return (
+              <button
+                key={t.value || "all"}
+                type="button"
+                onClick={() => setOrgType(t.value)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition ${
+                  active
+                    ? "bg-cyan-500 text-white shadow-md shadow-cyan-500/25"
+                    : "bg-white/5 text-white/65 hover:text-white hover:bg-white/10 border border-white/10"
+                }`}
+              >
+                {t.value || "All Types"}
+              </button>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-3 text-xs text-white/55">
+          <span>
+            <strong className="text-white">{organizations.length}</strong> partners shown ·{" "}
+            <strong className="text-emerald-300">{organizations.filter((o) => o.isVerified).length}</strong> verified
+          </span>
+          {(search || orgType || district || verifiedOnly) && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                setOrgType("");
+                setDistrict("");
+                setVerifiedOnly(false);
+              }}
+              className="text-cyan-300 hover:underline"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+      </div>
+
       {/* Filters */}
       <div className="glass p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
         <div className="relative">
@@ -338,11 +391,13 @@ export default function OrganizationDirectoryPage() {
           {organizations.map((org) => (
             <div
               key={org.id}
-              className="glass p-5 flex flex-col justify-between border border-white/10 hover:border-cyan-500/30 transition"
+              className="glass p-5 flex flex-col justify-between border border-white/10 hover:border-cyan-500/40 hover:-translate-y-0.5 transition-all duration-200"
             >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="badge bg-cyan-500/20 text-cyan-300 text-[11px]">{org.orgType}</span>
+                  <span className={`badge text-[11px] ${ORG_TYPE_BADGE[org.orgType] || "bg-cyan-500/20 text-cyan-300"}`}>
+                    {org.orgType}
+                  </span>
                   {org.isVerified ? (
                     <span className="badge bg-emerald-500/20 text-emerald-300 text-[11px] gap-1">
                       <CheckCircle2 size={12} /> Verified
