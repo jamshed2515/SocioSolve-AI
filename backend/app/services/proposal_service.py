@@ -1180,9 +1180,16 @@ async def get_proposal_by_id(proposal_id: str, current_user: dict) -> dict:
         raise HTTPException(status_code=404, detail="Proposal not found.")
 
     uid = str(current_user["_id"])
-    is_admin = current_user.get("role") == UserRole.ADMIN.value
+    user_role = current_user.get("role")
+    is_admin = user_role == UserRole.ADMIN.value
     is_owner = await _is_team_member_live(db, proposal, current_user)
-    is_reviewer_or_admin = current_user.get("role") in REVIEWER_ROLES
+    is_reviewer_or_admin = user_role in REVIEWER_ROLES
+
+    if user_role == UserRole.STUDENT.value and not is_owner:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Students can only view their own proposals.",
+        )
 
     if proposal.get("status") in {ProposalStatus.DRAFT.value, ProposalStatus.WITHDRAWN.value} and not is_owner and not is_admin:
         raise HTTPException(
@@ -1341,6 +1348,16 @@ async def list_proposals(
     else:
         if user_role == UserRole.ADMIN.value:
             pass  # Admins can see all proposals
+        elif user_role == UserRole.STUDENT.value:
+            # Students can only view their own (or verified team's) proposals
+            and_conditions.append(
+                {
+                    "$or": [
+                        {"authorId": uid},
+                        {"verifiedMemberIds": uid},
+                    ]
+                }
+            )
         elif user_role in REVIEWER_ROLES:
             # Reviewers see non-draft/non-withdrawn proposals + their own/team drafts & withdrawn
             and_conditions.append(
@@ -1357,7 +1374,7 @@ async def list_proposals(
                 }
             )
         else:
-            # Students/Citizens see all public submitted/reviewed/decided proposals + their own drafts/withdrawn
+            # Citizens see public submitted/reviewed/decided proposals + their own drafts/withdrawn
             and_conditions.append(
                 {
                     "$or": [
@@ -1458,7 +1475,7 @@ async def get_dashboard_stats(current_user: dict, scope: str = "all") -> dict:
         ]
     }
 
-    if scope == "mine":
+    if scope == "mine" or user_role == UserRole.STUDENT.value:
         base_filter: Dict[str, Any] = mine_filter
     elif user_role == UserRole.ADMIN.value:
         base_filter = {}
@@ -2002,6 +2019,11 @@ async def get_protected_document(doc_id: str, current_user: dict):
             proposal = await db.proposals.find_one({"_id": ObjectId(str(linked_proposal_id))})
         if proposal:
             is_owner = await _is_team_member_live(db, proposal, current_user)
+            if current_user.get("role") == UserRole.STUDENT.value and not is_owner and not is_uploader:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Students can only access documents attached to their own proposals.",
+                )
             if proposal.get("status") in {ProposalStatus.DRAFT.value, ProposalStatus.WITHDRAWN.value}:
                 if not is_owner and not is_uploader and not is_admin:
                     raise HTTPException(

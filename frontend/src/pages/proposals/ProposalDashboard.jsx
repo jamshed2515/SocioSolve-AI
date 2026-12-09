@@ -57,6 +57,7 @@ export default function ProposalDashboard() {
   const [totalItems, setTotalItems] = useState(0);
   const limit = 8;
 
+  const isStudent = user?.role === "student";
   const isReviewerOrAdmin = ["admin", "university", "industry"].includes(user?.role);
   const canCreateProposal = ["student", "citizen", "university", "admin"].includes(user?.role);
 
@@ -64,7 +65,7 @@ export default function ProposalDashboard() {
     try {
       setLoading(true);
       const [statsData, challengesData] = await Promise.all([
-        proposalService.getDashboardStats("all"),
+        proposalService.getDashboardStats(isStudent ? "mine" : "all"),
         proposalService.getPublishedChallenges(),
       ]);
       setStats(statsData);
@@ -74,7 +75,7 @@ export default function ProposalDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isStudent]);
 
   const loadProposalsList = useCallback(async () => {
     try {
@@ -90,7 +91,9 @@ export default function ProposalDashboard() {
       if (dateFrom) params.dateFrom = dateFrom;
       if (dateTo) params.dateTo = dateTo;
 
-      const data = await proposalService.listProposals(params);
+      const data = isStudent
+        ? await proposalService.listMyProposals(params)
+        : await proposalService.listProposals(params);
       setProposals(data.items || []);
       setTotalPages(data.totalPages || 1);
       setTotalItems(data.total || 0);
@@ -99,7 +102,7 @@ export default function ProposalDashboard() {
     } finally {
       setListLoading(false);
     }
-  }, [page, limit, sortBy, search, statusFilter, challengeFilter, dateFrom, dateTo]);
+  }, [isStudent, page, limit, sortBy, search, statusFilter, challengeFilter, dateFrom, dateTo]);
 
   useEffect(() => {
     loadDashboardOverview();
@@ -360,7 +363,7 @@ export default function ProposalDashboard() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
           <div>
             <h3 className="text-base font-semibold text-white">
-              All Authorized Proposals
+              {isStudent ? "My Solution Proposals" : "All Authorized Proposals"}
             </h3>
             <p className="text-xs text-white/50">
               Showing {proposals.length} of {totalItems} proposals

@@ -949,12 +949,27 @@ def test_module4_end_to_end_api_and_security():
         assert any(item["status"] == "withdrawn" and item["count"] == 1 for item in stats["statusDistribution"])
         assert stats["myProposalsStats"]["total"] == 3
 
-        # Outsider MUST NOT see student's private draft or withdrawn proposal in dashboard stats!
+        # Outsider student MUST NOT see another student's proposals (even submitted/accepted) in stats, list, details, or documents!
         outsider_stats = client.get("/api/proposals/dashboard-stats?scope=all", headers=hdr("outsider")).json()
-        assert outsider_stats["totalProposals"] == 1
-        assert outsider_stats["acceptedProposals"] == 1
+        assert outsider_stats["totalProposals"] == 0
+        assert outsider_stats["acceptedProposals"] == 0
         assert outsider_stats["draftProposals"] == 0
         assert outsider_stats["withdrawnProposals"] == 0
+        assert outsider_stats["recentProposals"] == []
+
+        outsider_list = client.get("/api/proposals", headers=hdr("outsider")).json()
+        assert outsider_list["total"] == 0
+        assert outsider_list["items"] == []
+        assert client.get(f"/api/proposals/{proposal_id}", headers=hdr("outsider")).status_code == 403
+        assert client.get(f"/api/proposals/{proposal_id}/reviews", headers=hdr("outsider")).status_code == 403
+        assert client.get(doc_path, headers=hdr("outsider")).status_code == 403
+
+        # Reviewers & admins still see non-draft/non-withdrawn proposals (and admin sees all)
+        reviewer_stats = client.get("/api/proposals/dashboard-stats?scope=all", headers=hdr("reviewer_uni")).json()
+        assert reviewer_stats["totalProposals"] == 1
+        assert reviewer_stats["acceptedProposals"] == 1
+        assert reviewer_stats["draftProposals"] == 0
+        assert reviewer_stats["withdrawnProposals"] == 0
 
         # L4: Student dashboard endpoint returns real MongoDB data (no hardcoded 3 / 2 / 7 / 340)
         stu_dash = client.get("/api/dashboard/student", headers=hdr("student"))
